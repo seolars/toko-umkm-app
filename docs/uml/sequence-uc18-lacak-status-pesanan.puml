@@ -1,0 +1,41 @@
+@startuml TokoKita_Sequence_UC18_Lacak_Status_Pesanan
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-18: Lacak Status Pesanan
+
+actor "Pembeli Umum\n(Buyer)" as Buyer
+boundary "BuyerOrderView\n(Blade)" as View
+control "BuyerOrderController" as Ctrl
+control "OrderPolicy" as Policy
+entity "Order &\nOrderStatusHistory" as OrderModel
+database "MySQL" as DB
+
+Buyer -> View : Buka menu "Pesanan Saya"
+View -> Ctrl : GET /buyer/orders?status=...
+Ctrl -> OrderModel : where('user_id', auth()->id())->filterStatus()->with('store', 'items')->paginate(10)
+OrderModel -> DB : SELECT orders JOIN stores, order_items
+DB --> OrderModel : Daftar pesanan terpaginasi
+Ctrl --> View : Render daftar pesanan dengan tab filter status
+View --> Buyer : Tampilkan daftar pesanan
+
+Buyer -> View : Klik salah satu invoice pesanan untuk melihat detail
+View -> Ctrl : GET /buyer/orders/{invoice_number}
+Ctrl -> Policy : authorize('view', $order)
+Ctrl -> OrderModel : load('items', 'store', 'payment', 'statusHistories')
+OrderModel -> DB : SELECT order_items, order_status_histories WHERE order_id = ?
+DB --> OrderModel : Detail lengkap & timeline kronologis
+
+Ctrl --> View : Render order-detail.blade.php
+View --> Buyer : Tampilkan timeline status pesanan, kurir, & nomor resi
+
+alt Status pesanan == shipped (Dikirim)
+    View --> Buyer : Tampilkan tombol aksi "Konfirmasi Pesanan Diterima" & "Ajukan Komplain"
+else Status lainnya
+    View --> Buyer : Tampilkan informasi status sesuai fase pesanan
+end
+
+@enduml

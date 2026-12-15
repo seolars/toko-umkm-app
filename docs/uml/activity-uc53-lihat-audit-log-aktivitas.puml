@@ -1,0 +1,32 @@
+@startuml TokoKita_Activity_UC53_Lihat_Audit_Log_Aktivitas
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-53: Lihat Audit Log Aktivitas Krusial
+
+|Admin Platform (Super Admin)|
+start
+:Membuka menu "Audit Log Sistem" di Admin Panel;
+:Memilih filter (Rentang Tanggal, Aktor/User, Jenis Aksi: Verifikasi Toko / Verifikasi Bayar / Payout / Moderasi / Pengaturan Komisi);
+
+|Sistem (Laravel & MySQL)|
+:Validasi parameter filter & cek hak akses Super Admin;
+:Query tabel audit_logs dengan eager loading relasi user pelaku, urut waktu terbaru (paginated);
+
+|Admin Platform (Super Admin)|
+:Melihat daftar log kronologis (Waktu, Pelaku, Role, Aksi, Target Model & ID, IP Address);
+
+if (Ingin melihat detail perubahan data?) then (Ya)
+  :Klik "Detail" pada salah satu baris log;
+  |Sistem (Laravel & MySQL)|
+  :Menampilkan snapshot nilai lama (old_values) vs nilai baru (new_values) dalam format terstruktur;
+  |Admin Platform (Super Admin)|
+  :Memeriksa jejak audit untuk keperluan investigasi/kepatuhan;
+  stop
+else (Tidak)
+  stop
+endif
+
+@enduml

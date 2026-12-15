@@ -1,0 +1,35 @@
+@startuml TokoKita_Activity_UC57_Ekspor_Laporan_Admin_PDF_Excel
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-57: Ekspor Laporan Admin ke PDF / Excel
+
+|Admin Platform (Super Admin)|
+start
+:Pada halaman salah satu laporan RPT-10, RPT-11, atau RPT-12, telah memilih filter periode;
+:Klik tombol "Ekspor PDF" atau "Ekspor Excel (.xlsx)";
+
+|Sistem (Laravel & MySQL)|
+:Verifikasi otorisasi Super Admin & validasi parameter filter;
+:Menjalankan AdminReportService yang sama dengan dashboard agar konsistensi angka terjamin;
+
+if (Terdapat data pada periode terpilih?) then (Ya)
+  if (Format pilihan == PDF?) then (PDF)
+    :Render template Blade laporan resmi berlogo platform TokoKita ke DomPDF;
+    :Generate & kirim unduhan file .pdf;
+  else (Excel .xlsx)
+    :Memanggil Export Class Maatwebsite/Laravel Excel khusus laporan platform;
+    :Generate & kirim unduhan file .xlsx;
+  endif
+  |Admin Platform (Super Admin)|
+  :Menerima & menyimpan dokumen laporan agregat platform;
+  stop
+else (Tidak)
+  |Admin Platform (Super Admin)|
+  :Melihat pesan tidak ada data untuk diekspor pada filter yang dipilih;
+  stop
+endif
+
+@enduml

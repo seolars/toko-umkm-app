@@ -1,0 +1,35 @@
+@startuml TokoKita_Activity_UC22_Beri_Rating_Ulasan_Terverifikasi
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-22: Beri Rating & Ulasan Terverifikasi
+
+|Pembeli Umum (Buyer)|
+start
+:Membuka detail pesanan berstatus "Selesai" (Completed);
+:Klik tombol "Beri Ulasan" pada item produk yang dibeli;
+:Memilih rating bintang (1–5), menulis komentar ulasan, & opsional unggah foto produk diterima;
+:Klik "Kirim Ulasan";
+
+|Sistem (Laravel & MySQL)|
+:Verifikasi bahwa order milik user, status == completed, dan order_item belum pernah diulas;
+
+if (Syarat ulasan terverifikasi terpenuhi & input valid?) then (Ya)
+  :DB::transaction;
+  :Simpan foto ulasan (jika ada) ke storage;
+  :Simpan record ulasan ke tabel product_reviews;
+  :Hitung ulang rata-rata rating produk (products.rating_avg) & rating toko (stores.rating_avg);
+  :Kirim notifikasi in-app ke Pemilik Toko tentang ulasan baru;
+  :Commit transaksi;
+  |Pembeli Umum (Buyer)|
+  :Melihat notifikasi "Terima kasih, ulasan Anda telah diterbitkan";
+  stop
+else (Tidak)
+  |Pembeli Umum (Buyer)|
+  :Melihat pesan error (sudah pernah mengulas item ini / rating belum dipilih);
+  stop
+endif
+
+@enduml

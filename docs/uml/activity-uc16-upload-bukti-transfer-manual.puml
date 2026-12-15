@@ -1,0 +1,32 @@
+@startuml TokoKita_Activity_UC16_Upload_Bukti_Transfer_Manual
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-16: Upload Bukti Transfer Manual
+
+|Pembeli Umum (Buyer)|
+start
+:Pada halaman pembayaran Transfer Manual, mengisi detail transfer\n(Nama Bank Pengirim, Nama Pemilik Rekening, Nominal Transfer);
+:Memilih file foto/PDF bukti transfer;
+:Klik "Kirim Bukti Pembayaran";
+
+|Sistem (Laravel & MySQL)|
+:Validasi field formulir & validasi file bukti\n(MIME jpg/jpeg/png/pdf, ukuran maks. 2 MB);
+
+if (File & input valid serta pembayaran belum kadaluarsa?) then (Ya)
+  :Simpan file bukti ke storage privat/teracak;
+  :DB::transaction -> Update tabel payments\n(status = waiting_verification, proof_path, paid_info, uploaded_at);
+  :Update seluruh orders terkait menjadi status = waiting_verification;
+  :Kirim notifikasi in-app ke Admin Platform bahwa ada pembayaran menunggu verifikasi;
+  |Pembeli Umum (Buyer)|
+  :Melihat status "Menunggu Verifikasi Admin" pada detail pesanan;
+  stop
+else (Tidak)
+  |Pembeli Umum (Buyer)|
+  :Melihat pesan error format file tidak valid atau waktu bayar sudah habis;
+  stop
+endif
+
+@enduml

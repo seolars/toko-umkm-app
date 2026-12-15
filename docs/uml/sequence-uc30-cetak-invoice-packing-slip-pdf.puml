@@ -1,0 +1,39 @@
+@startuml TokoKita_Sequence_UC30_Cetak_Invoice_Packing_Slip_PDF
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-30: Cetak Invoice & Label Pengiriman / Packing Slip PDF
+
+actor "Pemilik Toko UMKM\n(Seller)" as Seller
+boundary "SellerOrderView\n(Blade)" as View
+control "SellerPrintController" as Ctrl
+control "StorePolicy" as Policy
+entity "Order &\nStore" as OrderModel
+boundary "DomPDF &\nPDF Blade Template" as PDF
+database "MySQL" as DB
+
+Seller -> View : Pilih satu/beberapa pesanan & klik "Cetak Invoice PDF" atau "Cetak Packing Slip PDF"
+View -> Ctrl : GET /seller/orders/print?ids=...&type=invoice|packing_slip
+Ctrl -> OrderModel : Query orders WHERE id IN (...) with('store', 'items', 'user')
+OrderModel -> DB : SELECT orders, stores, order_items
+DB --> OrderModel : Koleksi $orders
+Ctrl -> Policy : Verifikasi semua $orders memiliki store_id == authStoreId
+
+alt Semua order milik toko Seller yang login
+    alt Jenis dokumen == invoice
+        Ctrl -> PDF : Pdf::loadView('pdf.orders.invoice', compact('orders'))
+    else Jenis dokumen == packing_slip
+        Ctrl -> PDF : Pdf::loadView('pdf.orders.packing-slip', compact('orders'))
+    end
+    PDF --> Ctrl : Binary stream PDF
+    Ctrl --> View : Response download / stream application/pdf
+    View --> Seller : Unduh / tampilkan file PDF siap cetak
+else Ada order bukan milik toko Seller
+    Ctrl --> View : Abort HTTP 403 Forbidden
+    View --> Seller : Tampilkan halaman error 403 Akses Ditolak
+end
+
+@enduml

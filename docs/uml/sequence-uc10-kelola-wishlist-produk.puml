@@ -1,0 +1,47 @@
+@startuml TokoKita_Sequence_UC10_Kelola_Wishlist_Produk
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-10: Kelola Wishlist Produk
+
+actor "Pembeli Umum\n(Buyer)" as Buyer
+boundary "WishlistView\n(Blade)" as View
+control "WishlistController" as Ctrl
+entity "Wishlist\n(Eloquent Model)" as WishModel
+database "MySQL" as DB
+
+alt Aksi: Toggle Simpan / Hapus dari Detail Produk
+    Buyer -> View : Klik ikon Hati (Wishlist) pada produk
+    View -> Ctrl : POST /buyer/wishlist/toggle (product_id)
+    Ctrl -> WishModel : where('user_id', auth()->id())->where('product_id', $id)->first()
+    WishModel -> DB : SELECT * FROM wishlists WHERE user_id = ? AND product_id = ?
+    DB --> WishModel : Record / null
+
+    alt Sudah ada di wishlist
+        Ctrl -> WishModel : delete()
+        WishModel -> DB : DELETE FROM wishlists WHERE id = ?
+        DB --> WishModel : Sukses
+        Ctrl --> View : JSON / Redirect status = removed
+        View --> Buyer : Ikon hati kosong & pesan "Dihapus dari Wishlist"
+    else Belum ada di wishlist
+        Ctrl -> WishModel : create(user_id, product_id)
+        WishModel -> DB : INSERT INTO wishlists (...)
+        DB --> WishModel : Sukses
+        Ctrl --> View : JSON / Redirect status = added
+        View --> Buyer : Ikon hati terisi penuh & pesan "Ditambahkan ke Wishlist"
+    end
+
+else Aksi: Lihat Daftar Wishlist
+    Buyer -> View : Buka halaman "Wishlist Saya"
+    View -> Ctrl : GET /buyer/wishlist
+    Ctrl -> WishModel : with('product.primaryImage', 'product.store')->paginate(12)
+    WishModel -> DB : SELECT wishlists JOIN products, stores
+    DB --> WishModel : Daftar produk wishlist
+    Ctrl --> View : Render halaman wishlist
+    View --> Buyer : Tampilkan daftar produk favorit (opsi pindah ke keranjang / hapus)
+end
+
+@enduml

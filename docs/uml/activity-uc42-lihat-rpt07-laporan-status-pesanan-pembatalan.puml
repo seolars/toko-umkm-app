@@ -1,0 +1,31 @@
+@startuml TokoKita_Activity_UC42_Lihat_RPT07_Laporan_Status_Pesanan_Pembatalan
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-42: Lihat RPT-07 Laporan Status Pesanan & Tingkat Pembatalan
+
+|Pemilik Toko UMKM (Seller)|
+start
+:Membuka menu Laporan -> "RPT-07 Status Pesanan & Pembatalan";
+:Memilih filter Rentang Tanggal & Status Pesanan;
+
+|Sistem (Laravel & MySQL)|
+:Validasi filter tanggal & verifikasi StorePolicy;
+:Query agregasi jumlah & nilai pesanan per status (Selesai, Dikirim, Diproses, Dibatalkan, Komplain/Retur);
+:Hitung Fulfillment Rate (%) = (Pesanan Selesai / Total Pesanan Dibayar) * 100;
+:Hitung Cancellation Rate (%) = (Pesanan Batal / Total Pesanan Masuk) * 100;
+:Hitung rata-rata waktu pemrosesan toko (selisih paid_at ke shipped_at);
+:Kelompokkan rincian alasan pembatalan/komplain terbanyak untuk Bar Chart & distribusi status untuk Pie Chart;
+
+|Pemilik Toko UMKM (Seller)|
+:Melihat Summary Cards (Fulfillment Rate, Cancellation Rate, Rata-rata Waktu Kirim), Pie Chart Status, & Bar Chart Alasan Batal;
+:Melihat tabel rincian pesanan batal/retur untuk evaluasi layanan;
+if (Ingin ekspor laporan?) then (Ya)
+  :Klik "Ekspor PDF" atau "Ekspor Excel (.xlsx)" (UC-45);
+else (Tidak)
+endif
+stop
+
+@enduml

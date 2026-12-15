@@ -1,0 +1,242 @@
+@startuml TokoKita_Use_Case_Diagram
+left to right direction
+skinparam packageStyle rectangle
+skinparam shadowing false
+skinparam actorStyle awesome
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Use Case Diagram - Platform E-Commerce UMKM "TokoKita"
+
+' =========================================================
+' AKTOR UTAMA (PRIMARY ACTORS)
+' =========================================================
+actor "Pengunjung Tamu\n(Guest)" as Guest
+actor "Pembeli Umum\n(Buyer)" as Buyer
+actor "Pemilik Toko UMKM\n(Seller)" as Seller
+actor "Admin Platform\n(Super Admin)" as Admin
+
+' Pewarisan hak akses etalase publik dari Guest ke Buyer
+Buyer -up-|> Guest
+
+' =========================================================
+' AKTOR SEKUNDER / EKSTERNAL (SECONDARY ACTORS)
+' =========================================================
+actor "Midtrans Sandbox\n(Payment Gateway)" as Midtrans
+actor "Laravel Scheduler\n(Sistem Otomatis)" as Scheduler
+
+' =========================================================
+' BATAS SISTEM (SYSTEM BOUNDARY)
+' =========================================================
+rectangle "Sistem Aplikasi Web TokoKita (Laravel 10 & MySQL)" {
+
+    ' -----------------------------------------------------
+    ' 1. AUTENTIKASI & MANAJEMEN AKUN
+    ' -----------------------------------------------------
+    package "Modul 1: Autentikasi & Manajemen Akun" {
+        usecase "UC-01: Registrasi Akun" as UC01
+        usecase "UC-02: Login, Logout & Reset Password" as UC02
+        usecase "UC-03: Kelola Profil & Ubah Password" as UC03
+        usecase "UC-04: Kelola Multi-Alamat Pengiriman" as UC04
+        usecase "UC-05: Lihat Notifikasi In-App" as UC05
+    }
+
+    ' -----------------------------------------------------
+    ' 2. ETALASE PUBLIK, PENCARIAN & KERANJANG
+    ' -----------------------------------------------------
+    package "Modul 2: Etalase Publik, Pencarian & Keranjang" {
+        usecase "UC-06: Jelajahi Beranda & Kategori" as UC06
+        usecase "UC-07: Cari, Filter & Urutkan Produk" as UC07
+        usecase "UC-08: Lihat Detail Produk, Ulasan & Profil Toko" as UC08
+        usecase "UC-09: Kelola Keranjang Belanja Multi-Toko" as UC09
+        usecase "UC-10: Kelola Wishlist Produk" as UC10
+    }
+
+    ' -----------------------------------------------------
+    ' 3. CHECKOUT, PEMBAYARAN & SIKLUS PESANAN
+    ' -----------------------------------------------------
+    package "Modul 3: Checkout, Pembayaran & Pesanan" {
+        usecase "UC-11: Checkout Pesanan Multi-Toko" as UC11
+        usecase "UC-12: Hitung Ongkir Internal\n(Zona & Berat)" as UC12
+        usecase "UC-13: Split-Order per Toko &\nKunci Stok Atomik" as UC13
+        usecase "UC-14: Gunakan Kode Voucher Toko" as UC14
+        usecase "UC-15: Lakukan Pembayaran Pesanan" as UC15
+        usecase "UC-16: Upload Bukti Transfer Manual" as UC16
+        usecase "UC-17: Bayar Otomatis via\nMidtrans Snap & Webhook" as UC17
+        usecase "UC-18: Lacak Status Pesanan" as UC18
+        usecase "UC-19: Konfirmasi Pesanan Diterima\n(Selesai)" as UC19
+        usecase "UC-20: Batalkan Pesanan\n(Sebelum Dibayar/Dikirim)" as UC20
+        usecase "UC-21: Ajukan Komplain / Retur Barang" as UC21
+        usecase "UC-22: Beri Rating & Ulasan Terverifikasi" as UC22
+        usecase "UC-23: Auto-Cancel Pesanan Kadaluarsa\n& Auto-Restock" as UC23
+    }
+
+    ' -----------------------------------------------------
+    ' 4. MANAJEMEN TOKO UMKM, KATALOG & INVENTARIS
+    ' -----------------------------------------------------
+    package "Modul 4: Manajemen Toko UMKM, Katalog & Stok" {
+        usecase "UC-24: Ajukan Buka Toko UMKM" as UC24
+        usecase "UC-25: Kelola Profil, Rekening &\nStatus Buka/Tutup Toko" as UC25
+        usecase "UC-26: Kelola Produk, Multi-Foto &\nVarian 1 Tingkat" as UC26
+        usecase "UC-27: Catat Mutasi Stok\n(Restock & Stock Opname)" as UC27
+        usecase "UC-28: Pantau Peringatan Stok Menipis\n(Low Stock Alert)" as UC28
+    }
+
+    ' -----------------------------------------------------
+    ' 5. OPERASIONAL TOKO, PROMOSI & WALLET
+    ' -----------------------------------------------------
+    package "Modul 5: Operasional Toko, Promosi & Wallet" {
+        usecase "UC-29: Proses Pesanan Masuk &\nInput Kurir / No. Resi" as UC29
+        usecase "UC-30: Cetak Invoice &\nLabel Pengiriman / Packing Slip PDF" as UC30
+        usecase "UC-31: Tanggapi Komplain / Retur Pembeli" as UC31
+        usecase "UC-32: Kelola Voucher Diskon Toko" as UC32
+        usecase "UC-33: Balas Ulasan Produk" as UC33
+        usecase "UC-34: Catat Pengeluaran Operasional Toko" as UC34
+        usecase "UC-35: Pantau Store Wallet Ledger &\nAjukan Pencairan Dana (Payout)" as UC35
+    }
+
+    ' -----------------------------------------------------
+    ' 6. PELAPORAN & ANALITIK PEMILIK TOKO (9 LAPORAN)
+    ' -----------------------------------------------------
+    package "Modul 6: Pelaporan Bisnis Toko UMKM (RPT-01 s.d. RPT-09)" {
+        usecase "UC-36: Lihat RPT-01 Ringkasan Eksekutif & KPI" as UC36
+        usecase "UC-37: Lihat RPT-02 Laporan Penjualan Detail" as UC37
+        usecase "UC-38: Lihat RPT-03 Laporan Laba Rugi Sederhana" as UC38
+        usecase "UC-39: Lihat RPT-04 Laporan Performa Produk\n(Best-Selling & Slow-Moving)" as UC39
+        usecase "UC-40: Lihat RPT-05 Laporan Posisi &\nValuasi Inventaris Stok" as UC40
+        usecase "UC-41: Lihat RPT-06 Laporan Riwayat Mutasi Stok" as UC41
+        usecase "UC-42: Lihat RPT-07 Laporan Status Pesanan &\nTingkat Pembatalan" as UC42
+        usecase "UC-43: Lihat RPT-08 Laporan Pelanggan &\nRetensi Pembeli" as UC43
+        usecase "UC-44: Lihat RPT-09 Laporan Mutasi Saldo &\nPencairan Dana Toko" as UC44
+        usecase "UC-45: Ekspor Laporan Toko ke PDF / Excel" as UC45
+    }
+
+    ' -----------------------------------------------------
+    ' 7. ADMINISTRASI PLATFORM & PELAPORAN ADMIN (3 LAPORAN)
+    ' -----------------------------------------------------
+    package "Modul 7: Administrasi Platform & Pelaporan Admin" {
+        usecase "UC-46: Verifikasi & Moderasi Toko UMKM\n(Approve / Reject / Suspend)" as UC46
+        usecase "UC-47: Kelola Kategori Global, Master Kurir/Tarif &\nPengaturan Komisi Platform" as UC47
+        usecase "UC-48: Kelola Banner Promosi & Pengguna" as UC48
+        usecase "UC-49: Moderasi Produk & Ulasan Bermasalah" as UC49
+        usecase "UC-50: Verifikasi Bukti Transfer Manual" as UC50
+        usecase "UC-51: Proses & Setujui Pencairan Dana (Payout)" as UC51
+        usecase "UC-52: Mediasi Sengketa Komplain / Refund" as UC52
+        usecase "UC-53: Lihat Audit Log Aktivitas Krusial" as UC53
+        usecase "UC-54: Lihat RPT-10 Laporan Pertumbuhan\nPlatform & GMV" as UC54
+        usecase "UC-55: Lihat RPT-11 Laporan Performa &\nPeringkat Toko UMKM" as UC55
+        usecase "UC-56: Lihat RPT-12 Laporan Rekonsiliasi\nPembayaran & Payout" as UC56
+        usecase "UC-57: Ekspor Laporan Admin ke PDF / Excel" as UC57
+    }
+}
+
+' =========================================================
+' RELASI AKTOR -> USE CASE
+' =========================================================
+
+' --- Guest ---
+Guest --> UC01
+Guest --> UC02
+Guest --> UC06
+Guest --> UC07
+Guest --> UC08
+
+' --- Buyer (mewarisi UC06, UC07, UC08 dari Guest) ---
+Buyer --> UC02
+Buyer --> UC03
+Buyer --> UC04
+Buyer --> UC05
+Buyer --> UC09
+Buyer --> UC10
+Buyer --> UC11
+Buyer --> UC15
+Buyer --> UC18
+Buyer --> UC19
+Buyer --> UC20
+Buyer --> UC21
+Buyer --> UC22
+
+' --- Seller (Pemilik Toko UMKM) ---
+Seller --> UC02
+Seller --> UC03
+Seller --> UC05
+Seller --> UC24
+Seller --> UC25
+Seller --> UC26
+Seller --> UC27
+Seller --> UC28
+Seller --> UC29
+Seller --> UC31
+Seller --> UC32
+Seller --> UC33
+Seller --> UC34
+Seller --> UC35
+Seller --> UC36
+Seller --> UC37
+Seller --> UC38
+Seller --> UC39
+Seller --> UC40
+Seller --> UC41
+Seller --> UC42
+Seller --> UC43
+Seller --> UC44
+
+' --- Admin Platform ---
+Admin --> UC02
+Admin --> UC05
+Admin --> UC46
+Admin --> UC47
+Admin --> UC48
+Admin --> UC49
+Admin --> UC50
+Admin --> UC51
+Admin --> UC52
+Admin --> UC53
+Admin --> UC54
+Admin --> UC55
+Admin --> UC56
+
+' --- Aktor Sekunder ---
+UC17 --> Midtrans
+Scheduler --> UC23
+
+' =========================================================
+' RELASI INCLUDE & EXTEND (STANDAR UML)
+' =========================================================
+
+' Checkout
+UC11 ..> UC12 : <<include>>
+UC11 ..> UC13 : <<include>>
+UC14 ..> UC11 : <<extend>>
+
+' Pembayaran
+UC16 ..> UC15 : <<extend>>
+UC17 ..> UC15 : <<extend>>
+
+' Komplain & Mediasi
+UC52 ..> UC21 : <<extend>>
+
+' Manajemen Produk & Stok
+UC26 ..> UC27 : <<include>>
+UC29 ..> UC27 : <<include>>
+UC23 ..> UC27 : <<include>>
+UC30 ..> UC29 : <<extend>>
+
+' Ekspor Laporan Toko (RPT-01 s.d. RPT-09)
+UC45 ..> UC36 : <<extend>>
+UC45 ..> UC37 : <<extend>>
+UC45 ..> UC38 : <<extend>>
+UC45 ..> UC39 : <<extend>>
+UC45 ..> UC40 : <<extend>>
+UC45 ..> UC41 : <<extend>>
+UC45 ..> UC42 : <<extend>>
+UC45 ..> UC43 : <<extend>>
+UC45 ..> UC44 : <<extend>>
+
+' Ekspor Laporan Admin (RPT-10 s.d. RPT-12)
+UC57 ..> UC54 : <<extend>>
+UC57 ..> UC55 : <<extend>>
+UC57 ..> UC56 : <<extend>>
+
+@enduml

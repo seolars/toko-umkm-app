@@ -1,0 +1,54 @@
+@startuml TokoKita_Sequence_UC35_Pantau_Wallet_Ajukan_Payout
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-35: Pantau Store Wallet Ledger & Ajukan Pencairan Dana (Payout)
+
+actor "Pemilik Toko UMKM\n(Seller)" as Seller
+boundary "SellerWalletView\n(Blade)" as View
+control "SellerWalletController" as Ctrl
+control "WalletService" as Svc
+entity "Store, WalletTransaction &\nPayoutRequest" as WalletModel
+database "MySQL" as DB
+
+Seller -> View : Buka menu "Saldo Toko & Pencairan Dana (Wallet)"
+View -> Ctrl : GET /seller/wallet
+Ctrl -> Svc : getWalletSummary($store)
+Svc -> WalletModel : Hitung Saldo Tertahan (orders Paid/Processing/Shipped/Disputed)
+Svc -> WalletModel : Ambil wallet_balance, riwayat wallet_transactions, & payout_requests
+WalletModel -> DB : SELECT orders, stores, wallet_transactions, payout_requests
+DB --> WalletModel : Data saldo & mutasi
+Ctrl --> View : Render wallet.blade.php
+View --> Seller : Tampilkan saldo tertahan, saldo tersedia, rekening bank, & riwayat mutasi
+
+opt Seller mengajukan pencairan dana (Payout)
+    Seller -> View : Klik "Ajukan Pencairan Dana", masukkan nominal & catatan lalu klik "Kirim"
+    View -> Ctrl : POST /seller/wallet/payout (StorePayoutRequest)
+    Ctrl -> Svc : requestPayout($store, $amount, $notes)
+    Svc -> DB : DB::beginTransaction()
+    Svc -> WalletModel : lockForUpdate() pada baris store terkait
+    WalletModel -> DB : SELECT * FROM stores WHERE id = ? FOR UPDATE
+    DB --> WalletModel : $store (wallet_balance aktual)
+
+    alt Rekening terisi, amount >= min_payout, & amount <= wallet_balance
+        Svc -> WalletModel : Kurangi stores.wallet_balance -= $amount
+        Svc -> WalletModel : PayoutRequest::create(store_id, amount, bank_snapshot, status='pending')
+        Svc -> WalletModel : WalletTransaction::create(type='payout_hold', amount=-$amount)
+        WalletModel -> DB : UPDATE stores & INSERT payout_requests, wallet_transactions
+        Svc -> WalletModel : Kirim DatabaseNotification ke Admin Platform (UC-51)
+        Svc -> DB : DB::commit()
+        Svc --> Ctrl : Return $payoutRequest
+        Ctrl --> View : Redirect back dengan pesan pengajuan berhasil
+        View --> Seller : Tampilkan status pengajuan "Menunggu Proses Admin"
+    else Saldo tidak mencukupi / nominal di bawah batas min. / rekening kosong
+        Svc -> DB : DB::rollBack()
+        Svc --> Ctrl : Throw InsufficientBalanceException
+        Ctrl --> View : Redirect back withError($exception->getMessage())
+        View --> Seller : Tampilkan pesan error pengajuan payout
+    end
+end
+
+@enduml

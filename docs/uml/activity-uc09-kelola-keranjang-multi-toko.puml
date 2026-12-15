@@ -1,0 +1,65 @@
+@startuml TokoKita_Activity_UC09_Kelola_Keranjang_Multi_Toko
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-09: Kelola Keranjang Belanja Multi-Toko
+
+|Pembeli Umum (Buyer)|
+start
+if (Aksi keranjang?) then (Tambah ke Keranjang)
+  :Pada detail produk, pilih varian (jika ada) & masukkan kuantitas;
+  :Klik "Tambah ke Keranjang";
+
+  |Sistem (Laravel & MySQL)|
+  :Cek autentikasi user & pastikan pembeli bukan pemilik toko produk tersebut;
+  if (Produk milik toko sendiri?) then (Ya)
+    |Pembeli Umum (Buyer)|
+    :Melihat peringatan "Tidak dapat membeli produk toko sendiri";
+    stop
+  else (Tidak)
+    |Sistem (Laravel & MySQL)|
+    :Cek status toko (Aktif & Buka), status produk (Aktif), serta sisa stok terkini;
+    :Hitung total kuantitas (qty keranjang eksisting + qty baru);
+    if (Stok mencukupi & memenuhi min. pembelian?) then (Ya)
+      :Simpan atau tambahkan kuantitas di tabel cart_items;
+      |Pembeli Umum (Buyer)|
+      :Melihat notifikasi sukses & badge jumlah keranjang bertambah;
+      stop
+    else (Tidak)
+      |Pembeli Umum (Buyer)|
+      :Melihat pesan error stok tidak mencukupi / toko sedang tutup;
+      stop
+    endif
+  endif
+
+else (Kelola Halaman Keranjang)
+  :Membuka halaman "Keranjang Belanja";
+  |Sistem (Laravel & MySQL)|
+  :Mengambil seluruh cart_items milik user & mengelompokkannya berdasarkan store_id;
+  :Validasi ulang ketersediaan stok & status aktif tiap item;
+  |Pembeli Umum (Buyer)|
+  :Melihat item terkelompok per toko UMKM;
+  if (Aksi di keranjang?) then (Ubah Kuantitas)
+    :Mengubah angka kuantitas item (+/-);
+    |Sistem (Laravel & MySQL)|
+    :Cek stok tersedia; update qty jika valid atau tampilkan batas stok maks;
+    |Pembeli Umum (Buyer)|
+    :Subtotal per toko & total terpilih diperbarui;
+    stop
+  elseif (Hapus Item) then (Hapus Item)
+    :Klik ikon hapus item dari keranjang;
+    |Sistem (Laravel & MySQL)|
+    :Hapus record dari tabel cart_items;
+    |Pembeli Umum (Buyer)|
+    :Melihat daftar keranjang diperbarui;
+    stop
+  else (Pilih Item untuk Checkout)
+    :Mencentang item/toko yang ingin dibeli lalu klik "Checkout";
+    :Lanjut ke proses Checkout (UC-11);
+    stop
+  endif
+endif
+
+@enduml

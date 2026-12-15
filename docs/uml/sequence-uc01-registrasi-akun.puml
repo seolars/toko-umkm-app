@@ -1,0 +1,49 @@
+@startuml TokoKita_Sequence_UC01_Registrasi_Akun
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-01: Registrasi Akun
+
+actor "Pengunjung Tamu\n(Guest)" as Guest
+boundary "RegisterView\n(Blade)" as View
+control "RegisteredUserController" as Ctrl
+control "RegisterRequest &\nRateLimiter" as Validator
+entity "User\n(Eloquent Model)" as UserModel
+database "MySQL" as DB
+
+Guest -> View : Buka halaman registrasi
+View --> Guest : Tampilkan form registrasi\n(Pilihan peran Buyer/UMKM, Nama, Email, HP, Password)
+Guest -> View : Isi form & klik "Daftar"
+View -> Ctrl : POST /register (data registrasi + CSRF token)
+
+Ctrl -> Validator : Cek rate limit & validasi format input + keunikan email
+Validator -> DB : SELECT COUNT(*) FROM users WHERE email = ?
+DB --> Validator : Hasil pengecekan email
+
+alt Input valid & Email belum terdaftar
+    Validator --> Ctrl : Validated data
+    Ctrl -> Ctrl : Hash password (Hash::make)
+    Ctrl -> UserModel : create(name, email, phone, password, role)
+    UserModel -> DB : INSERT INTO users (...)
+    DB --> UserModel : User record baru
+    UserModel --> Ctrl : Instance $user
+    Ctrl -> Ctrl : Auth::login($user) & generate token verifikasi email
+    Ctrl -> UserModel : sendEmailVerificationNotification()
+
+    alt Mendaftar sebagai Pemilik UMKM (role == seller)
+        Ctrl --> View : Redirect ke route('seller.store.create')
+        View --> Guest : Tampilkan formulir Pengajuan Buka Toko (UC-24)
+    else Mendaftar sebagai Pembeli Umum (role == buyer)
+        Ctrl --> View : Redirect ke route('home')
+        View --> Guest : Tampilkan Beranda / Dashboard Pembeli
+    end
+else Input tidak valid atau Email sudah terdaftar
+    Validator --> Ctrl : ValidationException ($errors)
+    Ctrl --> View : Redirect back withErrors & oldInput
+    View --> Guest : Tampilkan pesan error validasi pada form
+end
+
+@enduml

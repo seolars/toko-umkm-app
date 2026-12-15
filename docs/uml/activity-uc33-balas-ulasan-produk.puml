@@ -1,0 +1,35 @@
+@startuml TokoKita_Activity_UC33_Balas_Ulasan_Produk
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-33: Balas Ulasan Produk
+
+|Pemilik Toko UMKM (Seller)|
+start
+:Membuka menu "Ulasan Pelanggan" di Dashboard Seller;
+
+|Sistem (Laravel & MySQL)|
+:Menampilkan daftar ulasan produk milik toko (filter: Semua, Belum Dibalas, Rating Rendah 1–3);
+
+|Pemilik Toko UMKM (Seller)|
+:Memilih ulasan yang ingin ditanggapi & klik "Balas Ulasan";
+:Menulis teks balasan lalu klik "Kirim Balasan";
+
+|Sistem (Laravel & MySQL)|
+:Verifikasi kepemilikan produk (ProductReviewPolicy) & validasi isi balasan tidak kosong;
+
+if (Validasi & otorisasi lolos?) then (Ya)
+  :Update tabel product_reviews (seller_reply, replied_at = now);
+  :Kirim notifikasi in-app ke Pembeli bahwa ulasannya telah dibalas toko;
+  |Pemilik Toko UMKM (Seller)|
+  :Balasan tampil di bawah ulasan pada halaman publik produk;
+  stop
+else (Tidak)
+  |Pemilik Toko UMKM (Seller)|
+  :Melihat pesan error balasan tidak boleh kosong;
+  stop
+endif
+
+@enduml

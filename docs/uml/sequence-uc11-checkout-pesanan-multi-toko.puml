@@ -1,0 +1,52 @@
+@startuml TokoKita_Sequence_UC11_Checkout_Pesanan_Multi_Toko
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-11: Checkout Pesanan Multi-Toko
+
+actor "Pembeli Umum\n(Buyer)" as Buyer
+boundary "CheckoutView\n(Blade)" as View
+control "CheckoutController" as Ctrl
+control "ShippingService &\nCheckoutService" as Svc
+entity "CartItem &\nUserAddress" as CartModel
+database "MySQL" as DB
+
+Buyer -> View : Klik "Checkout" dari Keranjang dengan item terpilih
+View -> Ctrl : GET /checkout?items=...
+Ctrl -> CartModel : Ambil item terpilih, alamat pengiriman user, & validasi status toko/produk/stok
+CartModel -> DB : SELECT cart_items, products, stores, user_addresses
+DB --> CartModel : Data item & alamat
+
+alt Semua item valid & stok >= qty
+    Ctrl -> Svc : Kelompokkan item per store_id, hitung berat, & panggil Hitung Ongkir Internal (UC-12)
+    Svc --> Ctrl : Ringkasan per toko + opsi kurir & ongkir
+    Ctrl --> View : Render checkout.blade.php
+    View --> Buyer : Tampilkan ringkasan multi-toko, alamat default, & opsi kurir
+
+    Buyer -> View : Pilih alamat, pilih kurir per toko, opsional terapkan voucher (UC-14), pilih metode bayar
+    Buyer -> View : Isi catatan lalu klik "Buat Pesanan"
+    View -> Ctrl : POST /checkout (StoreOrderRequest)
+
+    Ctrl -> Svc : executeCheckout(user, payload) -> Split-Order & Kunci Stok Atomik (UC-13)
+    Svc -> DB : DB::transaction + lockForUpdate() + INSERT payments, orders, order_items
+    alt Transaksi checkout berhasil
+        DB --> Svc : Sukses ($payment)
+        Ctrl -> CartModel : Hapus cart_items yang sudah di-checkout
+        CartModel -> DB : DELETE FROM cart_items WHERE id IN (...)
+        Ctrl -> Ctrl : Kirim notifikasi in-app pesanan dibuat ke Pembeli
+        Ctrl --> View : Redirect ke route('buyer.payments.show', $payment->payment_code)
+        View --> Buyer : Diarahkan ke halaman Pembayaran Pesanan (UC-15)
+    else Transaksi gagal (stok baru saja habis / voucher tidak valid)
+        DB --> Svc : Rollback & Exception
+        Ctrl --> View : Redirect back withError($exception->getMessage())
+        View --> Buyer : Tampilkan pesan gagal checkout
+    end
+else Ada item kosong / habis / toko tutup
+    Ctrl --> View : Redirect ke /cart withError('Item tidak tersedia atau stok kurang')
+    View --> Buyer : Tampilkan peringatan & kembali ke keranjang
+end
+
+@enduml

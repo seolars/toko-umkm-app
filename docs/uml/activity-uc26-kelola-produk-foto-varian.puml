@@ -1,0 +1,59 @@
+@startuml TokoKita_Activity_UC26_Kelola_Produk_Foto_Varian
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-26: Kelola Produk, Multi-Foto & Varian 1 Tingkat
+
+|Pemilik Toko UMKM (Seller)|
+start
+:Membuka menu "Manajemen Produk" di Dashboard Seller;
+
+if (Aksi yang dipilih?) then (Tambah / Ubah Produk)
+  :Mengisi data produk\n(Nama, SKU, Kategori Global, Deskripsi, Berat/gram, Harga Jual, HPP/Modal, Ambang Min. Stok, Status Aktif/Draft);
+  :Mengunggah multi-foto produk (1–5 gambar) & menandai foto utama (thumbnail);
+  if (Produk memiliki varian 1 tingkat?) then (Ya)
+    :Mengaktifkan mode Varian & menambah baris varian\n(Nama Varian misal Ukuran/Rasa, SKU Varian, Harga Jual, HPP, Stok Varian);
+  else (Tidak)
+    :Mengisi stok tunggal langsung pada level produk;
+  endif
+  :Klik "Simpan Produk";
+
+  |Sistem (Laravel & MySQL)|
+  :Validasi input form, keunikan SKU per toko, & format gambar (maks. 2 MB/foto);
+  if (Validasi lolos?) then (Ya)
+    :DB::transaction;
+    :Simpan/update record di tabel products (total_stock = sum stok varian atau stok tunggal);
+    :Simpan gambar ke storage & tabel product_images;
+    :Simpan/sinkronkan baris pada tabel product_variants;
+    :Jika produk baru atau ada selisih stok awal -> panggil Catat Mutasi Stok (UC-27);
+    :Commit transaksi;
+    |Pemilik Toko UMKM (Seller)|
+    :Melihat produk tersimpan pada daftar katalog toko;
+    stop
+  else (Tidak)
+    |Pemilik Toko UMKM (Seller)|
+    :Melihat pesan error validasi field/gambar;
+    stop
+  endif
+
+elseif (Ubah Status Tayang) then (Aktif / Draft)
+  :Klik toggle status Aktif / Arsip (Draft) pada baris produk;
+  |Sistem (Laravel & MySQL)|
+  :Verifikasi kepemilikan (ProductPolicy) & update status pada tabel products;
+  |Pemilik Toko UMKM (Seller)|
+  :Status tayang produk diperbarui;
+  stop
+
+else (Hapus Produk)
+  :Klik "Hapus Produk" & konfirmasi;
+  |Sistem (Laravel & MySQL)|
+  :Verifikasi ProductPolicy;
+  :Jalankan Soft Delete (isi deleted_at) agar snapshot pada order_items historis tetap utuh;
+  |Pemilik Toko UMKM (Seller)|
+  :Produk hilang dari etalase aktif & daftar manajemen;
+  stop
+endif
+
+@enduml

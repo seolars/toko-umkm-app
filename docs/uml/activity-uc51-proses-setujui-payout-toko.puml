@@ -1,0 +1,49 @@
+@startuml TokoKita_Activity_UC51_Proses_Setujui_Payout_Toko
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-51: Proses & Setujui Pencairan Dana (Payout)
+
+|Admin Platform (Super Admin)|
+start
+:Membuka menu "Pencairan Dana (Payouts)" di Admin Panel;
+
+|Sistem (Laravel & MySQL)|
+:Menampilkan daftar pengajuan dari payout_requests (filter status: Pending, Approved, Rejected);
+
+|Admin Platform (Super Admin)|
+:Memilih pengajuan payout berstatus Pending untuk memeriksa data toko, nominal, & rekening bank UMKM;
+
+if (Pengajuan valid & tidak ada indikasi kecurangan?) then (Setujui & Transfer)
+  :Melakukan transfer bank ke rekening UMKM sebesar nominal pengajuan;
+  :Mengunggah bukti transfer bank & mengisi catatan referensi transfer;
+  :Klik "Tandai Sudah Ditransfer (Approve)";
+
+  |Sistem (Laravel & MySQL)|
+  :Validasi file bukti transfer (jpg/png/pdf, maks. 2 MB);
+  :DB::transaction;
+  :Update payout_requests (status = approved, transfer_proof_path, processed_by, processed_at = now);
+  :Catat finalisasi mutasi pada wallet_transactions (type = payout_completed);
+  :Catat aktivitas ke audit_logs & kirim notifikasi + bukti transfer ke Pemilik Toko;
+  :Commit transaksi;
+  |Admin Platform (Super Admin)|
+  :Pengajuan payout berubah menjadi status "Berhasil Ditransfer";
+  stop
+
+else (Tolak Pengajuan)
+  :Mengisi alasan penolakan (misal nomor rekening tidak valid) & klik "Tolak Payout";
+  |Sistem (Laravel & MySQL)|
+  :DB::transaction -> Kunci baris toko dengan lockForUpdate();
+  :Update payout_requests (status = rejected, rejection_reason, processed_by, processed_at = now);
+  :Kembalikan nominal dana yang sempat ditahan ke stores.wallet_balance;
+  :Catat mutasi pengembalian pada wallet_transactions (type = payout_refund);
+  :Catat ke audit_logs & kirim notifikasi penolakan ke Pemilik Toko;
+  :Commit transaksi;
+  |Admin Platform (Super Admin)|
+  :Dana dikembalikan ke saldo tersedia toko;
+  stop
+endif
+
+@enduml

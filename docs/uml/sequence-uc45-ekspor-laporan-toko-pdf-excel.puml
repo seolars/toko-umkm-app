@@ -1,0 +1,40 @@
+@startuml TokoKita_Sequence_UC45_Ekspor_Laporan_Toko_PDF_Excel
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-45: Ekspor Laporan Toko ke PDF / Excel
+
+actor "Pemilik Toko UMKM\n(Seller)" as Seller
+boundary "SellerReportView\n(Blade)" as View
+control "SellerReportExportController" as Ctrl
+control "StorePolicy &\nReportService" as Svc
+boundary "DomPDF /\nLaravel Excel" as Exporter
+database "MySQL" as DB
+
+Seller -> View : Terapkan filter pada RPT-01..RPT-09 & klik "Ekspor PDF" atau "Ekspor Excel (.xlsx)"
+View -> Ctrl : GET /seller/reports/{report_code}/export?format=pdf|xlsx&...
+Ctrl -> Svc : authorize('viewReports', $store) & validasi parameter filter + jenis laporan
+Ctrl -> Svc : Panggil metode ReportService yang sama dengan dashboard agar angka 100% konsisten
+Svc -> DB : Query data laporan sesuai filter
+DB --> Svc : Dataset laporan
+
+alt Terdapat data laporan untuk diekspor
+    alt Format == pdf
+        Ctrl -> Exporter : Pdf::loadView('pdf.reports.' . $code, compact('store', 'data', 'filters'))
+        Exporter --> Ctrl : File PDF ber-kop toko resmi
+        Ctrl --> View : Stream/Download file .pdf
+    else Format == xlsx
+        Ctrl -> Exporter : Excel::download(new StoreReportExport($code, $data), $filename)
+        Exporter --> Ctrl : File .xlsx terformat (WithHeadings, WithMapping, WithStyles)
+        Ctrl --> View : Download file .xlsx
+    end
+    View --> Seller : Unduh & simpan file laporan di perangkat
+else Data kosong
+    Ctrl --> View : Redirect back withWarning('Tidak ada data untuk diekspor pada filter tersebut')
+    View --> Seller : Tampilkan notifikasi data kosong
+end
+
+@enduml

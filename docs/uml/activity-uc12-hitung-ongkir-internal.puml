@@ -1,0 +1,33 @@
+@startuml TokoKita_Activity_UC12_Hitung_Ongkir_Internal
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-12: Hitung Ongkir Internal (Zona & Berat)
+
+|Pembeli Umum (Buyer)|
+start
+:Memilih alamat tujuan pengiriman & kurir pada halaman Checkout;
+
+|Sistem (Laravel & MySQL)|
+:Mengambil zona/kota asal dari masing-masing toko pengirim (stores.city_id);
+:Mengambil zona/kota tujuan dari alamat pengiriman pembeli (user_addresses.city_id);
+:Menghitung total berat paket per toko dalam gram\n(sum(product.weight_grams * qty));
+:Konversi total berat ke kilogram dengan pembulatan ke atas\n(ceil(total_grams / 1000), minimal 1 kg);
+:Query tabel shipping_rates berdasarkan origin_zone, destination_zone, & courier_id;
+
+if (Tarif spesifik rute ditemukan?) then (Ya)
+  :Ambil rate_per_kg & estimasi hari pengiriman dari rute spesifik;
+else (Tidak)
+  :Gunakan tarif fallback zona/nasional kurir pada tabel shipping_rates;
+endif
+
+:Hitung biaya ongkir = weight_kg * rate_per_kg;
+:Menambahkan rincian ongkir ke ringkasan total per toko & grand total checkout;
+
+|Pembeli Umum (Buyer)|
+:Melihat daftar pilihan kurir beserta estimasi waktu & nominal ongkos kirim;
+stop
+
+@enduml

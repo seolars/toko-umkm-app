@@ -1,0 +1,39 @@
+@startuml TokoKita_Sequence_UC07_Cari_Filter_Urutkan_Produk
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-07: Cari, Filter & Urutkan Produk
+
+actor "Pengunjung\n(Guest / Buyer)" as Guest
+boundary "CatalogView\n(Blade)" as View
+control "CatalogController" as Ctrl
+entity "Product\n(Eloquent Model)" as ProductModel
+database "MySQL" as DB
+
+Guest -> View : Masukkan kata kunci, pilih filter (kategori, harga, kota, rating), & urutkan
+View -> Ctrl : GET /products?q=...&category=...&min_price=...&max_price=...&city=...&rating=...&sort=...
+Ctrl -> ProductModel : Bangun query dinamis (status = active, store.status = active)
+Ctrl -> ProductModel : Terapkan filter keyword (LIKE nama/deskripsi/toko), kategori, rentang harga, kota, & rating_avg
+Ctrl -> ProductModel : Terapkan pengurutan (latest / price_asc / price_desc / best_selling) & with('primaryImage', 'store')
+ProductModel -> DB : SELECT products JOIN stores ... LIMIT 16 OFFSET ...
+DB --> ProductModel : Paginated LengthAwarePaginator
+
+alt Ada produk yang sesuai
+    ProductModel --> Ctrl : Koleksi produk (> 0 item)
+    Ctrl --> View : Render grid kartu produk + link paginasi
+    View --> Guest : Tampilkan produk beserta harga, kota toko, rating, & terjual
+    alt Reset / Ubah Filter
+        Guest -> View : Ubah parameter filter atau pindah halaman
+    else Pilih Produk
+        Guest -> View : Klik produk untuk masuk ke Detail Produk (UC-08)
+    end
+else Tidak ada produk yang sesuai
+    ProductModel --> Ctrl : Koleksi kosong (0 item)
+    Ctrl --> View : Render tampilan empty state
+    View --> Guest : Tampilkan pesan "Produk tidak ditemukan" & tombol reset filter
+end
+
+@enduml

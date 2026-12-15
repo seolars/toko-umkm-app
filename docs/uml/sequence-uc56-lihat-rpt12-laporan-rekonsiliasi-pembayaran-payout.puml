@@ -1,0 +1,35 @@
+@startuml TokoKita_Sequence_UC56_Lihat_RPT12_Laporan_Rekonsiliasi_Pembayaran_Payout
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-56: Lihat RPT-12 Laporan Rekonsiliasi Pembayaran & Payout Platform
+
+actor "Admin Platform\n(Super Admin)" as Admin
+boundary "AdminFinanceReportView\n(Blade & Chart.js)" as View
+control "AdminReportController" as Ctrl
+control "AdminReportService" as Svc
+entity "Payment, Order &\nPayoutRequest" as FinModel
+database "MySQL" as DB
+
+Admin -> View : Buka RPT-12 & pilih filter (Tanggal, Metode Pembayaran, Status Verifikasi/Payout)
+View -> Ctrl : GET /admin/reports/reconciliation?start_date=...&end_date=...&method=...&status=...
+Ctrl -> Ctrl : Validasi filter & middleware role:admin
+Ctrl -> Svc : getReconciliationReport($filters)
+Svc -> FinModel : Hitung Dana Masuk (Manual Transfer vs Midtrans), Dana Tertahan Escrow, Komisi Platform, & Payout Approved
+FinModel -> DB : SELECT payments, orders, payout_requests ...
+DB --> FinModel : Ringkasan saldo rekonsiliasi & seri bulanan
+Svc -> FinModel : Query daftar transaksi bermasalah / refund & susun dataset Stacked Bar Chart
+FinModel -> DB : SELECT orders WHERE status IN ('disputed', 'refunded') OR refund_status = 'pending_refund'
+DB --> FinModel : Daftar transaksi bermasalah
+Svc --> Ctrl : $summary, $stackedBarChart, $transactions
+Ctrl --> View : Render rpt12-reconciliation.blade.php
+View --> Admin : Tampilkan saldo rekonsiliasi, Stacked Bar Chart, & tabel rincian transaksi/payout
+
+opt Ingin mengunduh laporan
+    Admin -> View : Klik "Ekspor PDF" atau "Ekspor Excel (.xlsx)" (UC-57)
+end
+
+@enduml

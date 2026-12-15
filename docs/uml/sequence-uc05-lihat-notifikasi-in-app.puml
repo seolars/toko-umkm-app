@@ -1,0 +1,47 @@
+@startuml TokoKita_Sequence_UC05_Lihat_Notifikasi_In_App
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-05: Lihat Notifikasi In-App
+
+actor "Pengguna\n(Buyer / Seller / Admin)" as User
+boundary "NotificationView\n(Navbar & Page)" as View
+control "NotificationController" as Ctrl
+entity "DatabaseNotification\n(Eloquent Model)" as NotifModel
+database "MySQL" as DB
+
+User -> View : Klik ikon Lonceng / buka halaman "Semua Notifikasi"
+View -> Ctrl : GET /notifications
+Ctrl -> NotifModel : auth()->user()->notifications()->paginate(15)
+NotifModel -> DB : SELECT * FROM notifications WHERE notifiable_id = ? ORDER BY created_at DESC
+DB --> NotifModel : Koleksi notifikasi
+Ctrl --> View : Render daftar notifikasi & jumlah unread
+View --> User : Tampilkan daftar notifikasi
+
+alt Klik Salah Satu Notifikasi
+    User -> View : Klik salah satu item notifikasi
+    View -> Ctrl : PATCH /notifications/{id}/read
+    Ctrl -> NotifModel : findOrFail($id) & cek kepemilikan notifiable_id
+    Ctrl -> NotifModel : markAsRead()
+    NotifModel -> DB : UPDATE notifications SET read_at = NOW() WHERE id = ?
+    DB --> NotifModel : Sukses
+    Ctrl --> View : Redirect ke data['url'] (Detail Pesanan / Stok / Payout)
+    View --> User : Tampilkan halaman detail terkait
+
+else Tandai Semua Sudah Dibaca
+    User -> View : Klik "Tandai Semua Dibaca"
+    View -> Ctrl : POST /notifications/read-all
+    Ctrl -> NotifModel : auth()->user()->unreadNotifications->markAsRead()
+    NotifModel -> DB : UPDATE notifications SET read_at = NOW() WHERE notifiable_id = ? AND read_at IS NULL
+    DB --> NotifModel : Sukses
+    Ctrl --> View : Redirect back dengan unreadCount = 0
+    View --> User : Badge notifikasi berubah menjadi 0
+
+else Tutup Daftar
+    User -> View : Menutup dropdown/halaman notifikasi
+end
+
+@enduml

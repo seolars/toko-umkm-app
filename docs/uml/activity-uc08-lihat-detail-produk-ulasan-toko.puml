@@ -1,0 +1,41 @@
+@startuml TokoKita_Activity_UC08_Lihat_Detail_Produk_Ulasan_Toko
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-08: Lihat Detail Produk, Ulasan & Profil Toko
+
+|Pengunjung (Guest / Buyer)|
+start
+:Klik kartu produk atau nama toko UMKM;
+
+if (Target yang dibuka?) then (Halaman Detail Produk)
+  |Sistem (Laravel & MySQL)|
+  :Mencari produk berdasarkan slug (status Aktif & belum dihapus);
+  if (Produk ditemukan?) then (Ya)
+    :Memuat galeri foto produk, daftar varian (harga, stok, SKU), deskripsi, berat, & profil singkat toko;
+    :Memuat statistik rating rata-rata & daftar ulasan terverifikasi (termasuk balasan penjual);
+    |Pengunjung (Guest / Buyer)|
+    :Melihat detail produk, memilih varian untuk cek harga & sisa stok;
+    :Membaca ulasan & melihat foto ulasan pembeli sebelumnya;
+    if (Ingin melihat toko penjual?) then (Ya)
+      :Klik nama toko untuk membuka Profil Publik Toko;
+    else (Tidak)
+      stop
+    endif
+  else (Tidak)
+    |Pengunjung (Guest / Buyer)|
+    :Melihat halaman 404 / produk tidak tersedia;
+    stop
+  endif
+endif
+
+|Sistem (Laravel & MySQL)|
+:Memuat halaman profil publik toko UMKM\n(Logo, banner, deskripsi, kota, status Buka/Tutup, rating toko, jumlah terjual, daftar etalase produk aktif);
+
+|Pengunjung (Guest / Buyer)|
+:Menjelajahi katalog produk khusus milik toko UMKM tersebut;
+stop
+
+@enduml

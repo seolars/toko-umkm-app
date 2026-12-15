@@ -1,0 +1,37 @@
+@startuml TokoKita_Activity_UC07_Cari_Filter_Urutkan_Produk
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-07: Cari, Filter & Urutkan Produk
+
+|Pengunjung (Guest / Buyer)|
+start
+:Memasukkan kata kunci pada kolom pencarian dan/atau membuka halaman katalog;
+:Memilih kriteria filter\n(Kategori, Rentang Harga Min-Maks, Kota Asal Toko, Rating Minimal);
+:Memilih opsi pengurutan\n(Terbaru, Termurah, Termahal, Terlaris);
+:Klik "Cari / Terapkan Filter";
+
+|Sistem (Laravel & MySQL)|
+:Membangun query dinamis Eloquent pada produk berstatus Aktif & toko Aktif;
+:Menerapkan pencarian kata kunci pada nama produk, deskripsi, atau nama toko;
+:Menerapkan filter kategori, harga, kota asal toko, dan rating rata-rata;
+:Menerapkan pengurutan & pagination (misal 16 item/halaman) dengan eager loading;
+
+if (Ada produk yang sesuai?) then (Ya)
+  |Pengunjung (Guest / Buyer)|
+  :Menampilkan grid kartu produk beserta info harga, kota toko, rating, & terjual;
+  if (Ingin ubah halaman / reset filter?) then (Reset / Ubah Filter)
+    :Mengatur ulang parameter query;
+  else (Pilih Produk)
+    :Klik produk untuk masuk ke Detail Produk (UC-08);
+  endif
+  stop
+else (Tidak)
+  |Pengunjung (Guest / Buyer)|
+  :Melihat tampilan "Produk tidak ditemukan" & saran hapus filter;
+  stop
+endif
+
+@enduml

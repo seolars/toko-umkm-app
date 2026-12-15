@@ -1,0 +1,45 @@
+@startuml TokoKita_Activity_UC50_Verifikasi_Bukti_Transfer_Manual
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-50: Verifikasi Bukti Transfer Manual
+
+|Admin Platform (Super Admin)|
+start
+:Membuka menu "Verifikasi Pembayaran Manual" pada Admin Panel;
+
+|Sistem (Laravel & MySQL)|
+:Mengambil daftar tabel payments dengan metode manual_transfer & status = waiting_verification;
+
+|Admin Platform (Super Admin)|
+:Memilih salah satu pembayaran untuk memeriksa foto/PDF bukti transfer, nama pengirim, & nominal tagihan;
+:Membandingkan dengan mutasi rekening masuk platform;
+
+if (Dana sudah masuk & nominal sesuai tagihan?) then (Setujui Pembayaran)
+  :Klik "Verifikasi & Setujui Pembayaran";
+  |Sistem (Laravel & MySQL)|
+  :DB::transaction;
+  :Update payments (status = paid, verified_by = admin_id, paid_at = now);
+  :Update seluruh orders terkait menjadi status = paid (Pesanan Baru);
+  :Catat histori status pesanan & simpan ke audit_logs;
+  :Kirim notifikasi in-app ke Pembeli (pembayaran valid) & ke setiap Pemilik Toko (pesanan baru masuk);
+  :Commit transaksi;
+  |Admin Platform (Super Admin)|
+  :Pembayaran berpindah ke daftar Terverifikasi;
+  stop
+else (Tolak Pembayaran)
+  :Mengisi alasan penolakan (misal bukti buram / nominal kurang / dana belum masuk) & klik "Tolak";
+  |Sistem (Laravel & MySQL)|
+  :DB::transaction;
+  :Update payments (status = rejected, rejection_reason);
+  :Kembalikan status orders terkait ke pending_payment (agar pembeli bisa upload ulang sebelum deadline) atau cancelled jika diminta;
+  :Catat ke audit_logs & kirim notifikasi alasan penolakan ke Pembeli;
+  :Commit transaksi;
+  |Admin Platform (Super Admin)|
+  :Status verifikasi tercatat sebagai Ditolak;
+  stop
+endif
+
+@enduml

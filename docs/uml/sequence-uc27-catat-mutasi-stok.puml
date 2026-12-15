@@ -1,0 +1,58 @@
+@startuml TokoKita_Sequence_UC27_Catat_Mutasi_Stok
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-27: Catat Mutasi Stok (Restock & Stock Opname)
+
+actor "Pemilik Toko /\nProses Sistem" as Caller
+boundary "StockView\n(Blade)" as View
+control "SellerStockController" as Ctrl
+control "StockService" as Svc
+entity "Product, Variant &\nStockMovement" as StockModel
+database "MySQL" as DB
+
+alt Pemicu: Manual oleh Seller (Restock / Stock Opname)
+    Caller -> View : Pilih produk/varian, jenis penyesuaian (Restock / Opname), jumlah/stok fisik, & catatan
+    View -> Ctrl : POST /seller/stocks/adjust (AdjustStockRequest)
+    Ctrl -> Svc : adjustStock($store, $item, $type, $qty, $notes, auth()->user())
+else Pemicu: Otomatis oleh Sistem (Checkout / Batal / Scheduler)
+    Caller -> Svc : adjustStock($store, $item, $type, $qtyChange, $reference)
+end
+
+Svc -> DB : DB::beginTransaction()
+Svc -> StockModel : lockForUpdate() pada product / product_variant terkait
+StockModel -> DB : SELECT * FROM products/product_variants WHERE id = ? FOR UPDATE
+DB --> StockModel : $stockBefore
+
+Svc -> Svc : Hitung $stockAfter = $stockBefore + $qtyChange
+
+alt $stockAfter >= 0
+    Svc -> StockModel : Update stock = $stockAfter (& sinkronkan total_stock produk induk)
+    StockModel -> DB : UPDATE products / product_variants SET stock = ?
+    Svc -> StockModel : StockMovement::create(store_id, product_id, variant_id, type, qty_change, stock_before, stock_after, ref, notes)
+    StockModel -> DB : INSERT INTO stock_movements (...)
+
+    opt $stockAfter <= min_stock_threshold
+        Svc -> StockModel : Picu Low Stock Alert & kirim DatabaseNotification ke Seller (UC-28)
+        StockModel -> DB : INSERT INTO notifications
+    end
+
+    Svc -> DB : DB::commit()
+    Svc --> Ctrl : Return sukses ($movement)
+    opt Pemicu Manual
+        Ctrl --> View : Redirect back dengan notifikasi stok diperbarui
+        View --> Caller : Tampilkan posisi stok & log mutasi terbaru
+    end
+else $stockAfter < 0 (Stok Negatif)
+    Svc -> DB : DB::rollBack()
+    Svc --> Ctrl : Throw NegativeStockException('Stok tidak boleh bernilai negatif')
+    opt Pemicu Manual
+        Ctrl --> View : Redirect back withError('Stok tidak boleh bernilai negatif')
+        View --> Caller : Tampilkan pesan error stok negatif
+    end
+end
+
+@enduml

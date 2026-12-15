@@ -1,0 +1,35 @@
+@startuml TokoKita_Activity_UC10_Kelola_Wishlist_Produk
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-10: Kelola Wishlist Produk
+
+|Pembeli Umum (Buyer)|
+start
+if (Aksi pengguna?) then (Toggle Simpan / Hapus dari Detail Produk)
+  :Klik ikon Hati (Wishlist) pada kartu atau detail produk;
+  |Sistem (Laravel & MySQL)|
+  :Cek apakah pasangan (user_id, product_id) sudah ada di tabel wishlists;
+  if (Sudah ada di wishlist?) then (Ya)
+    :Hapus record dari tabel wishlists;
+    |Pembeli Umum (Buyer)|
+    :Ikon hati kembali kosong & tampil pesan "Dihapus dari Wishlist";
+    stop
+  else (Tidak)
+    :Simpan pasangan (user_id, product_id) ke tabel wishlists;
+    |Pembeli Umum (Buyer)|
+    :Ikon hati terisi penuh & tampil pesan "Ditambahkan ke Wishlist";
+    stop
+  endif
+else (Lihat Daftar Wishlist)
+  :Membuka halaman "Wishlist Saya";
+  |Sistem (Laravel & MySQL)|
+  :Query daftar produk wishlist beserta harga terkini, status stok, & info toko;
+  |Pembeli Umum (Buyer)|
+  :Melihat daftar produk favorit & dapat langsung memindahkannya ke Keranjang atau menghapusnya;
+  stop
+endif
+
+@enduml

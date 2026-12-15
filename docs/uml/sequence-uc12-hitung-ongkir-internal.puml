@@ -1,0 +1,42 @@
+@startuml TokoKita_Sequence_UC12_Hitung_Ongkir_Internal
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-12: Hitung Ongkir Internal (Zona & Berat)
+
+actor "Pembeli Umum\n(Buyer)" as Buyer
+boundary "CheckoutView\n(Blade / AJAX)" as View
+control "ShippingController" as Ctrl
+control "ShippingService" as Svc
+entity "Store, UserAddress &\nShippingRate" as RateModel
+database "MySQL" as DB
+
+Buyer -> View : Memilih alamat tujuan & kurir pada halaman Checkout
+View -> Ctrl : POST /checkout/calculate-shipping (address_id, store_items)
+Ctrl -> Svc : calculateRates(address_id, store_items)
+Svc -> RateModel : Ambil origin_zone (stores.city_id) & destination_zone (user_addresses.city_id)
+RateModel -> DB : SELECT stores, user_addresses
+DB --> RateModel : Data zona asal & tujuan
+
+Svc -> Svc : Hitung total_grams per toko = sum(weight_grams * qty)\nweight_kg = max(1, ceil(total_grams / 1000))
+Svc -> RateModel : Query shipping_rates WHERE origin_zone = ? AND destination_zone = ?
+RateModel -> DB : SELECT shipping_rates JOIN couriers
+DB --> RateModel : Hasil tarif rute spesifik
+
+alt Tarif spesifik rute ditemukan
+    Svc -> Svc : Ambil rate_per_kg & estimasi hari dari rute spesifik
+else Tarif spesifik tidak ditemukan
+    Svc -> RateModel : Query tarif fallback zona/nasional kurir
+    RateModel -> DB : SELECT shipping_rates WHERE is_fallback = 1
+    DB --> RateModel : Tarif fallback
+end
+
+Svc -> Svc : Hitung ongkir = weight_kg * rate_per_kg & perbarui ringkasan checkout
+Svc --> Ctrl : Daftar opsi kurir, estimasi hari, & nominal ongkir per toko
+Ctrl --> View : JSON response rincian ongkir & grand total
+View --> Buyer : Tampilkan pilihan kurir beserta estimasi waktu & nominal ongkir
+
+@enduml

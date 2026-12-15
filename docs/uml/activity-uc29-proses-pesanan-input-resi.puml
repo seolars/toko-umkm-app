@@ -1,0 +1,59 @@
+@startuml TokoKita_Activity_UC29_Proses_Pesanan_Input_Resi
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-29: Proses Pesanan Masuk & Input Kurir / No. Resi
+
+|Pemilik Toko UMKM (Seller)|
+start
+:Membuka menu "Kelola Pesanan" di Dashboard Seller;
+
+|Sistem (Laravel & MySQL)|
+:Menampilkan daftar pesanan milik toko sesuai filter tab\n(Pesanan Baru/Dibayar, Diproses, Dikirim, Selesai, Komplain, Dibatalkan);
+
+|Pemilik Toko UMKM (Seller)|
+:Membuka detail salah satu pesanan;
+
+if (Status pesanan == Dibayar / Pesanan Baru?) then (Terima / Tolak Pesanan)
+  if (Keputusan Seller?) then (Terima & Proses Pesanan)
+    :Klik "Proses Pesanan";
+    |Sistem (Laravel & MySQL)|
+    :DB::transaction -> Update status order menjadi processing (Diproses);
+    :Catat order_status_histories & kirim notifikasi in-app ke Pembeli;
+    |Pemilik Toko UMKM (Seller)|
+    :Opsional cetak Invoice & Packing Slip PDF (UC-30) untuk pengemasan fisik;
+    stop
+  else (Tolak Pesanan karena kendala)
+    :Klik "Tolak Pesanan" & isi alasan penolakan;
+    |Sistem (Laravel & MySQL)|
+    :DB::transaction -> Update status order = cancelled, tandai refund_status = pending_refund;
+    :Panggil Catat Mutasi Stok (UC-27) untuk mengembalikan stok (auto-restock);
+    :Kirim notifikasi pembatalan ke Pembeli & Admin (untuk refund);
+    stop
+  endif
+
+elseif (Status pesanan == Diproses / Dikemas?) then (Input Resi Pengiriman)
+  :Mengisi / mengonfirmasi Nama Kurir & memasukkan Nomor Resi Pengiriman;
+  :Klik "Kirim Pesanan";
+  |Sistem (Laravel & MySQL)|
+  :Validasi nomor resi tidak kosong & cek StorePolicy;
+  if (Validasi resi lolos?) then (Ya)
+    :DB::transaction -> Update orders\n(status = shipped, courier_name, tracking_number, shipped_at = now);
+    :Catat histori di order_status_histories;
+    :Kirim notifikasi in-app beserta nomor resi ke Pembeli;
+    |Pemilik Toko UMKM (Seller)|
+    :Status pesanan berubah menjadi "Dikirim";
+    stop
+  else (Tidak)
+    |Pemilik Toko UMKM (Seller)|
+    :Melihat pesan error nomor resi wajib diisi;
+    stop
+  endif
+else (Status Lainnya)
+  :Melihat detail riwayat pesanan;
+  stop
+endif
+
+@enduml

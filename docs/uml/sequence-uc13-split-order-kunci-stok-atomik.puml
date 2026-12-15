@@ -1,0 +1,54 @@
+@startuml TokoKita_Sequence_UC13_Split_Order_Kunci_Stok_Atomik
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-13: Split-Order per Toko & Kunci Stok Atomik
+
+control "CheckoutController" as Ctrl
+control "CheckoutService" as Svc
+control "StockService &\nVoucherService" as SubSvc
+entity "Payment, Order &\nOrderItem" as OrderModel
+entity "Product &\nProductVariant" as ProdModel
+database "MySQL" as DB
+
+Ctrl -> Svc : executeCheckout(user, payload)
+Svc -> DB : DB::beginTransaction()
+
+Svc -> ProdModel : lockForUpdate() pada seluruh product_id / variant_id terkait
+ProdModel -> DB : SELECT * FROM products/product_variants WHERE id IN (...) FOR UPDATE
+DB --> ProdModel : Baris terkunci & stok aktual
+
+alt Seluruh item memiliki stok >= qty pesanan
+    Svc -> OrderModel : Payment::create(payment_code, user_id, status='unpaid', deadline=now+24h)
+    OrderModel -> DB : INSERT INTO payments (...)
+    DB --> OrderModel : $payment
+
+    loop Untuk setiap kelompok toko (store_id) dalam checkout
+        Svc -> SubSvc : Hitung ulang subtotal, diskon voucher (UC-14), & ongkir (UC-12) di server
+        Svc -> Svc : Generate nomor invoice unik per toko (INV/YYYYMMDD/STORE/SEQ)
+        Svc -> OrderModel : Order::create(payment_id, store_id, invoice_number, status='pending_payment', totals)
+        OrderModel -> DB : INSERT INTO orders (...)
+        Svc -> OrderModel : Simpan snapshot order_items (product_name, variant_name, sell_price, cost_price, qty)
+        OrderModel -> DB : INSERT INTO order_items (...)
+        Svc -> SubSvc : decrementStock(item, type='sale_reserve', ref=$order)
+        SubSvc -> DB : UPDATE products/product_variants & INSERT INTO stock_movements
+
+        opt Ada voucher toko yang digunakan
+            Svc -> SubSvc : increment used_count & INSERT INTO voucher_usages
+            SubSvc -> DB : UPDATE vouchers & INSERT INTO voucher_usages
+        end
+    end
+
+    Svc -> OrderModel : $payment->update(['grand_total' => $grandTotal])
+    OrderModel -> DB : UPDATE payments SET grand_total = ?
+    Svc -> DB : DB::commit()
+    Svc --> Ctrl : Return $payment
+else Stok tidak mencukupi (Race Condition)
+    Svc -> DB : DB::rollBack()
+    Svc --> Ctrl : Throw InsufficientStockException
+end
+
+@enduml

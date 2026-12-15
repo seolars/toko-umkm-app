@@ -1,0 +1,34 @@
+@startuml TokoKita_Activity_UC15_Lakukan_Pembayaran_Pesanan
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-15: Lakukan Pembayaran Pesanan
+
+|Pembeli Umum (Buyer)|
+start
+:Membuka halaman Pembayaran dari Checkout atau Daftar Pesanan;
+
+|Sistem (Laravel & MySQL)|
+:Memuat detail Parent Payment (total tagihan, daftar invoice toko, countdown batas waktu bayar);
+
+if (Status pembayaran masih unpaid & belum melewati deadline?) then (Ya)
+  |Pembeli Umum (Buyer)|
+  :Melihat ringkasan total tagihan & metode pembayaran terpilih;
+  if (Metode pembayaran?) then (Transfer Bank Manual)
+    :Melihat nomor rekening tujuan platform & nominal tepat hingga digit terakhir;
+    :Melakukan transfer & lanjut ke Upload Bukti Transfer Manual (UC-16);
+    stop
+  else (Midtrans Snap Gateway)
+    :Klik tombol "Bayar Sekarang (Midtrans)";
+    :Lanjut ke Bayar Otomatis via Midtrans Snap & Webhook (UC-17);
+    stop
+  endif
+else (Tidak)
+  |Pembeli Umum (Buyer)|
+  :Melihat status pembayaran sudah lunas / kadaluarsa / dibatalkan;
+  stop
+endif
+
+@enduml

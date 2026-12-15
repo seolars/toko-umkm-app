@@ -1,0 +1,43 @@
+@startuml TokoKita_Activity_UC13_Split_Order_Kunci_Stok_Atomik
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-13: Split-Order per Toko & Kunci Stok Atomik
+
+|Sistem (Laravel & MySQL)|
+start
+:Menerima payload checkout (alamat, item per toko, kurir, voucher, metode bayar);
+:Memulai transaksi basis data (DB::transaction);
+
+:Mengunci baris stok produk / varian yang dibeli menggunakan\nSELECT ... FOR UPDATE (lockForUpdate());
+
+if (Seluruh item masih memiliki stok >= qty pesanan?) then (Ya)
+  :Membuat 1 record Parent Payment pada tabel payments\n(payment_code unik, status = unpaid, payment_deadline = now + 24 jam);
+
+  repeat :Untuk setiap kelompok toko dalam checkout;
+    :Hitung ulang subtotal, diskon voucher toko (UC-14), & ongkir (UC-12) di server;
+    :Generate nomor invoice unik per toko (misal INV/YYYYMMDD/STORE/SEQ);
+    :Simpan 1 record Order ke tabel orders (status = pending_payment);
+    :Simpan detail snapshot item (nama, varian, harga_jual, hpp, qty) ke order_items;
+    :Kurangi kolom stock pada tabel products / product_variants;
+    :Catat log keluar pada stock_movements (type = sale_reserve);
+    if (Ada voucher toko yang dipakai?) then (Ya)
+      :Increment used_count pada tabel vouchers & catat voucher_usages;
+    else (Tidak)
+    endif
+  repeat while (Masih ada toko lain dalam checkout?) is (Ya)
+  -> Tidak;
+
+  :Update grand_total pada record Parent Payment;
+  :Commit transaksi (DB::commit);
+  :Return hasil sukses beserta kode pembayaran;
+  stop
+else (Tidak - Race Condition / Stok Kurang)
+  :Rollback seluruh transaksi (DB::rollBack);
+  :Melempar exception stok tidak mencukupi;
+  stop
+endif
+
+@enduml

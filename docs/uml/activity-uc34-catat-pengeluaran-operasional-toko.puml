@@ -1,0 +1,40 @@
+@startuml TokoKita_Activity_UC34_Catat_Pengeluaran_Operasional_Toko
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-34: Catat Pengeluaran Operasional Toko
+
+|Pemilik Toko UMKM (Seller)|
+start
+:Membuka menu "Pengeluaran Operasional" di Dashboard Seller;
+
+if (Aksi pengguna?) then (Tambah / Edit Pengeluaran)
+  :Mengisi formulir pengeluaran\n(Tanggal Biaya, Kategori Biaya: Kemasan/Bahan Baku/Iklan/Listrik/Lainnya, Nominal Rp, Deskripsi, Bukti Nota opsional);
+  :Klik "Simpan Pengeluaran";
+
+  |Sistem (Laravel & MySQL)|
+  :Validasi input (tanggal valid, nominal > 0, file nota jika ada maks. 2 MB);
+  if (Validasi lolos?) then (Ya)
+    :Simpan file bukti (jika ada) & simpan record ke tabel store_expenses;
+    |Pemilik Toko UMKM (Seller)|
+    :Melihat daftar pengeluaran terbaru & total biaya bulan berjalan diperbarui\n(otomatis terhitung dalam RPT-03 Laba Rugi Sederhana);
+    stop
+  else (Tidak)
+    |Pemilik Toko UMKM (Seller)|
+    :Melihat pesan kesalahan validasi;
+    stop
+  endif
+
+else (Hapus Pengeluaran)
+  :Klik "Hapus" pada salah satu baris pengeluaran & konfirmasi;
+  |Sistem (Laravel & MySQL)|
+  :Verifikasi StoreExpensePolicy (milik toko login);
+  :Hapus record dari store_expenses & file lampiran terkait;
+  |Pemilik Toko UMKM (Seller)|
+  :Daftar pengeluaran & rekap biaya diperbarui;
+  stop
+endif
+
+@enduml

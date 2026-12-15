@@ -1,0 +1,38 @@
+@startuml TokoKita_Activity_UC47_Kelola_Kategori_Kurir_Komisi_Platform
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-47: Kelola Kategori Global, Master Kurir/Tarif & Pengaturan Komisi Platform
+
+|Admin Platform (Super Admin)|
+start
+:Membuka menu "Master Data & Pengaturan Platform";
+
+if (Menu yang dikelola?) then (Kategori Global 2 Level)
+  :Menambah/mengubah Kategori Induk atau Subkategori (Nama, Slug, Ikon, Parent ID);
+  |Sistem (Laravel & MySQL)|
+  :Validasi keunikan slug & pastikan jika dihapus tidak sedang dipakai produk aktif;
+  :Simpan/update tabel categories & bersihkan cache kategori;
+  stop
+
+elseif (Master Kurir & Tarif Ongkir Zona) then (Master Kurir & Tarif)
+  :Mengelola data Kurir (JNE/J&T/SiCepat/Kurir Lokal) &\nTarif per Zona Asal-Tujuan (rate_per_kg, estimasi hari);
+  |Sistem (Laravel & MySQL)|
+  :Validasi tarif >= 0 & keunikan rute (courier_id, origin_zone, destination_zone);
+  :Simpan/update tabel couriers & shipping_rates;
+  stop
+
+else (Pengaturan Komisi & Biaya Platform)
+  :Mengubah persentase komisi platform (misal 3%), batas minimal payout, & rekening escrow platform;
+  :Klik "Simpan Pengaturan";
+  |Sistem (Laravel & MySQL)|
+  :Validasi nilai persentase (0% - 50%) & nominal batas;
+  :DB::transaction -> Update tabel platform_settings & catat perubahan ke audit_logs;
+  |Admin Platform (Super Admin)|
+  :Pengaturan baru langsung berlaku untuk transaksi selesai berikutnya (tanpa mengubah order historis);
+  stop
+endif
+
+@enduml

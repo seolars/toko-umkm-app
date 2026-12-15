@@ -1,0 +1,52 @@
+@startuml TokoKita_Activity_UC32_Kelola_Voucher_Diskon_Toko
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-32: Kelola Voucher Diskon Toko
+
+|Pemilik Toko UMKM (Seller)|
+start
+:Membuka menu "Promosi & Voucher Toko" di Dashboard Seller;
+
+if (Aksi yang dipilih?) then (Buat / Edit Voucher)
+  :Mengisi form voucher\n(Kode Voucher unik per toko, Tipe: Persen/Nominal, Nilai Diskon, Maks. Diskon, Min. Belanja, Kuota Pemakaian, Tanggal Mulai & Berakhir);
+  :Klik "Simpan Voucher";
+
+  |Sistem (Laravel & MySQL)|
+  :Validasi input (kode unik, nilai > 0, persentase <= 100%, end_at > start_at);
+  if (Validasi lolos?) then (Ya)
+    :Simpan/update record pada tabel vouchers (store_id = toko aktif);
+    |Pemilik Toko UMKM (Seller)|
+    :Voucher muncul di daftar promo toko & siap dipakai pembeli saat checkout (UC-14);
+    stop
+  else (Tidak)
+    |Pemilik Toko UMKM (Seller)|
+    :Melihat pesan error validasi voucher;
+    stop
+  endif
+
+elseif (Nonaktifkan / Aktifkan Voucher) then (Toggle Status)
+  :Klik tombol Aktifkan / Nonaktifkan pada baris voucher;
+  |Sistem (Laravel & MySQL)|
+  :Verifikasi VoucherPolicy & update kolom is_active pada tabel vouchers;
+  |Pemilik Toko UMKM (Seller)|
+  :Status keaktifan voucher diperbarui;
+  stop
+
+else (Hapus Voucher)
+  :Klik "Hapus Voucher" & konfirmasi;
+  |Sistem (Laravel & MySQL)|
+  :Verifikasi VoucherPolicy;
+  if (Voucher sudah pernah digunakan?) then (Ya)
+    :Soft delete / nonaktifkan voucher agar histori voucher_usages tetap terjaga;
+  else (Tidak)
+    :Hapus record dari tabel vouchers;
+  endif
+  |Pemilik Toko UMKM (Seller)|
+  :Daftar voucher diperbarui;
+  stop
+endif
+
+@enduml

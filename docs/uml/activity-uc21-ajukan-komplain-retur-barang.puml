@@ -1,0 +1,36 @@
+@startuml TokoKita_Activity_UC21_Ajukan_Komplain_Retur_Barang
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-21: Ajukan Komplain / Retur Barang
+
+|Pembeli Umum (Buyer)|
+start
+:Membuka detail pesanan berstatus "Dikirim" atau baru saja diterima;
+:Klik tombol "Ajukan Komplain / Retur";
+:Mengisi form komplain\n(Kategori masalah: Barang Rusak / Tidak Sesuai / Kurang, Deskripsi keluhan, Solusi yang diinginkan: Refund / Kirim Ulang, Upload foto bukti);
+:Klik "Kirim Komplain";
+
+|Sistem (Laravel & MySQL)|
+:Validasi input form & file foto bukti (MIME gambar, maks. 2 MB);
+
+if (Status order valid == shipped & input valid?) then (Ya)
+  :DB::transaction;
+  :Simpan foto bukti ke storage;
+  :Buat record pada tabel complaints (status = open);
+  :Ubah status order menjadi disputed (Dalam Komplain) agar dana escrow tetap tertahan;
+  :Catat histori status pesanan;
+  :Kirim notifikasi in-app ke Pemilik Toko & Admin Platform;
+  :Commit transaksi;
+  |Pembeli Umum (Buyer)|
+  :Melihat halaman ruang diskusi komplain dengan status "Menunggu Tanggapan Toko";
+  stop
+else (Tidak)
+  |Pembeli Umum (Buyer)|
+  :Melihat pesan error validasi atau pesanan tidak memenuhi syarat komplain;
+  stop
+endif
+
+@enduml

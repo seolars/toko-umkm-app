@@ -1,0 +1,62 @@
+@startuml TokoKita_Sequence_UC49_Moderasi_Produk_Ulasan_Bermasalah
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-49: Moderasi Produk & Ulasan Bermasalah
+
+actor "Admin Platform\n(Super Admin)" as Admin
+boundary "AdminModerationView\n(Blade)" as View
+control "AdminModerationController" as Ctrl
+control "AuditLogService" as Audit
+entity "Product, Store &\nProductReview" as ModModel
+database "MySQL" as DB
+
+Admin -> View : Buka menu "Moderasi Konten" (Tab Produk atau Tab Ulasan)
+View -> Ctrl : GET /admin/moderation?tab=products|reviews
+Ctrl -> ModModel : Query daftar produk aktif / ulasan yang perlu ditinjau
+ModModel -> DB : SELECT products / product_reviews
+DB --> ModModel : Daftar item moderasi
+Ctrl --> View : Render halaman moderasi konten
+View --> Admin : Tampilkan daftar produk atau ulasan
+
+alt Objek Moderasi: Produk
+    Admin -> View : Tinjau detail produk, foto, & deskripsi
+    alt Melanggar ketentuan platform (Take Down)
+        Admin -> View : Isi alasan pelanggaran & klik "Take Down Produk"
+        View -> Ctrl : PATCH /admin/moderation/products/{product}/takedown (reason)
+        Ctrl -> DB : DB::beginTransaction()
+        Ctrl -> ModModel : Update products (status='taken_down', moderation_note)
+        ModModel -> DB : UPDATE products
+        Ctrl -> Audit : log('product.taken_down', $product)
+        Audit -> DB : INSERT INTO audit_logs
+        Ctrl -> ModModel : Kirim DatabaseNotification peringatan ke Pemilik Toko
+        Ctrl -> DB : DB::commit()
+        Ctrl --> View : Redirect back dengan status produk dinonaktifkan
+    else Tidak melanggar / Pulihkan
+        Admin -> View : Klik "Pulihkan Produk" (jika sebelumnya taken_down) atau lewati
+        View -> Ctrl : PATCH /admin/moderation/products/{product}/restore
+        Ctrl -> ModModel : Update products (status='active')
+    end
+
+else Objek Moderasi: Ulasan
+    Admin -> View : Tinjau komentar/foto ulasan (spam / kata kasar)
+    alt Melanggar ketentuan (Sembunyikan)
+        Admin -> View : Isi alasan & klik "Sembunyikan Ulasan"
+        View -> Ctrl : PATCH /admin/moderation/reviews/{review}/hide (reason)
+        Ctrl -> DB : DB::beginTransaction()
+        Ctrl -> ModModel : Update product_reviews (is_hidden=true, hidden_reason)
+        Ctrl -> ModModel : Hitung ulang AVG(rating) -> update products.rating_avg & stores.rating_avg
+        ModModel -> DB : UPDATE product_reviews, products, stores
+        Ctrl -> Audit : log('review.hidden', $review)
+        Audit -> DB : INSERT INTO audit_logs
+        Ctrl -> DB : DB::commit()
+        Ctrl --> View : Redirect back dengan ulasan disembunyikan
+    else Tidak melanggar
+        Admin -> View : Biarkan ulasan tetap tampil
+    end
+end
+
+@enduml

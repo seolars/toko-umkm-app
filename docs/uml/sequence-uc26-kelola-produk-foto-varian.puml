@@ -1,0 +1,67 @@
+@startuml TokoKita_Sequence_UC26_Kelola_Produk_Foto_Varian
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-26: Kelola Produk, Multi-Foto & Varian 1 Tingkat
+
+actor "Pemilik Toko UMKM\n(Seller)" as Seller
+boundary "SellerProductView\n(Blade)" as View
+control "SellerProductController" as Ctrl
+control "ProductPolicy &\nStockService" as Svc
+entity "Product, ProductImage &\nProductVariant" as ProdModel
+database "MySQL" as DB
+
+Seller -> View : Buka menu "Manajemen Produk"
+
+alt Aksi: Tambah / Ubah Produk
+    Seller -> View : Isi data produk (SKU, kategori, berat, harga, HPP, min_stock), upload 1-5 foto, & isi varian 1 tingkat (jika ada)
+    View -> Ctrl : POST /seller/products atau PUT /seller/products/{id}
+    Ctrl -> Ctrl : Validasi input form, keunikan SKU per toko, & gambar (maks. 2 MB/foto)
+
+    alt Validasi lolos
+        Ctrl -> DB : DB::beginTransaction()
+        Ctrl -> ProdModel : Simpan/update tabel products
+        ProdModel -> DB : INSERT / UPDATE products
+        Ctrl -> ProdModel : Simpan file foto ke storage & sinkronkan product_images
+        ProdModel -> DB : INSERT / DELETE product_images
+        alt Produk memiliki varian 1 tingkat
+            Ctrl -> ProdModel : Sinkronkan baris pada product_variants & hitung total_stock
+            ProdModel -> DB : INSERT / UPDATE product_variants
+        else Produk tunggal tanpa varian
+            Ctrl -> ProdModel : Simpan stok tunggal pada products.stock
+        end
+        opt Produk baru atau terdapat selisih stok awal
+            Ctrl -> Svc : Catat Mutasi Stok (UC-27)
+            Svc -> DB : INSERT INTO stock_movements
+        end
+        Ctrl -> DB : DB::commit()
+        Ctrl --> View : Redirect ke daftar produk toko dengan pesan sukses
+        View --> Seller : Tampilkan produk tersimpan pada daftar katalog
+    else Validasi gagal
+        Ctrl --> View : Redirect back withErrors
+        View --> Seller : Tampilkan pesan error validasi field/gambar
+    end
+
+else Aksi: Ubah Status Tayang (Aktif / Draft)
+    Seller -> View : Klik toggle status Aktif / Draft pada baris produk
+    View -> Ctrl : PATCH /seller/products/{id}/toggle-status
+    Ctrl -> Svc : authorize('update', $product)
+    Ctrl -> ProdModel : Update status ('active' <-> 'draft')
+    ProdModel -> DB : UPDATE products SET status = ?
+    Ctrl --> View : Redirect back / JSON status diperbarui
+    View --> Seller : Status tayang produk diperbarui
+
+else Aksi: Hapus Produk
+    Seller -> View : Klik "Hapus Produk" & konfirmasi
+    View -> Ctrl : DELETE /seller/products/{id}
+    Ctrl -> Svc : authorize('delete', $product)
+    Ctrl -> ProdModel : $product->delete() (SoftDeletes)
+    ProdModel -> DB : UPDATE products SET deleted_at = NOW()
+    Ctrl --> View : Redirect back dengan pesan sukses
+    View --> Seller : Produk diarsipkan aman tanpa merusak order_items historis
+end
+
+@enduml

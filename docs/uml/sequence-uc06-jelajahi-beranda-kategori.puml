@@ -1,0 +1,50 @@
+@startuml TokoKita_Sequence_UC06_Jelajahi_Beranda_Kategori
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-06: Jelajahi Beranda & Kategori
+
+actor "Pengunjung\n(Guest / Buyer)" as Guest
+boundary "HomeView\n(Blade)" as View
+control "HomeController" as Ctrl
+entity "Banner &\nCategory" as MasterModel
+entity "Product &\nStore" as CatalogModel
+database "MySQL" as DB
+
+Guest -> View : Mengakses halaman Beranda (/)
+View -> Ctrl : GET /
+Ctrl -> MasterModel : Ambil banner aktif & kategori 2 level (induk + children)
+MasterModel -> DB : SELECT banners & categories WHERE is_active = 1
+DB --> MasterModel : Data banner & kategori
+
+Ctrl -> CatalogModel : Query produk terlaris, produk terbaru, & toko aktif dengan with('primaryImage', 'store', 'category')
+CatalogModel -> DB : SELECT products, product_images, stores (Eager Loading)
+DB --> CatalogModel : Koleksi produk & toko unggulan
+
+Ctrl --> View : Render home.blade.php dengan data beranda
+View --> Guest : Tampilkan banner, kategori, produk unggulan, & toko UMKM
+
+alt Klik Banner Promosi
+    Guest -> View : Klik banner promosi
+    View -> Ctrl : Navigasi ke target_url banner
+    Ctrl --> View : Render halaman promo / produk terkait
+    View --> Guest : Tampilkan halaman target promosi
+
+else Pilih Kategori / Subkategori
+    Guest -> View : Klik kategori atau subkategori
+    View -> Ctrl : GET /categories/{slug}
+    Ctrl -> CatalogModel : Filter produk aktif berdasarkan category_id (termasuk subkategori) + paginate()
+    CatalogModel -> DB : SELECT products WHERE category_id IN (...) AND status = 'active'
+    DB --> CatalogModel : Produk terpaginasi
+    Ctrl --> View : Render katalog kategori
+    View --> Guest : Tampilkan produk pada kategori yang dipilih
+
+else Klik Produk / Toko
+    Guest -> View : Klik kartu produk atau nama toko
+    View --> Guest : Lanjut ke Detail Produk / Profil Toko (UC-08)
+end
+
+@enduml

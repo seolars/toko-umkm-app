@@ -1,0 +1,39 @@
+@startuml TokoKita_Sequence_UC16_Upload_Bukti_Transfer_Manual
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-16: Upload Bukti Transfer Manual
+
+actor "Pembeli Umum\n(Buyer)" as Buyer
+boundary "PaymentView\n(Blade)" as View
+control "PaymentProofController" as Ctrl
+control "Storage\n(Filesystem)" as Storage
+entity "Payment, Order &\nUser(Admin)" as PayModel
+database "MySQL" as DB
+
+Buyer -> View : Isi detail transfer (Bank, Nama Pengirim, Nominal) & pilih file bukti lalu klik "Kirim"
+View -> Ctrl : POST /buyer/payments/{payment_code}/proof (UploadProofRequest)
+Ctrl -> Ctrl : Validasi input form & file (MIME jpg/jpeg/png/pdf, maks. 2 MB) & cek belum kadaluarsa
+
+alt File & input valid serta payment masih unpaid & belum deadline
+    Ctrl -> Storage : store('payment-proofs', hashedName)
+    Storage --> Ctrl : $proofPath
+    Ctrl -> DB : DB::beginTransaction()
+    Ctrl -> PayModel : Update payments (status='waiting_verification', proof_path, sender_info, uploaded_at)
+    PayModel -> DB : UPDATE payments SET ...
+    Ctrl -> PayModel : Update seluruh orders terkait -> status = 'waiting_verification'
+    PayModel -> DB : UPDATE orders SET status = 'waiting_verification' WHERE payment_id = ?
+    Ctrl -> DB : DB::commit()
+    Ctrl -> PayModel : Kirim DatabaseNotification ke Admin Platform
+    PayModel -> DB : INSERT INTO notifications
+    Ctrl --> View : Redirect back dengan flash message sukses
+    View --> Buyer : Tampilkan status "Menunggu Verifikasi Admin"
+else File/input tidak valid atau waktu bayar sudah habis
+    Ctrl --> View : Redirect back withErrors
+    View --> Buyer : Tampilkan pesan error format file atau batas waktu pembayaran habis
+end
+
+@enduml

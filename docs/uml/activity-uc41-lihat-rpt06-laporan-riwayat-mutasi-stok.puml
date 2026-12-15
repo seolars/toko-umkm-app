@@ -1,0 +1,34 @@
+@startuml TokoKita_Activity_UC41_Lihat_RPT06_Laporan_Riwayat_Mutasi_Stok
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-41: Lihat RPT-06 Laporan Riwayat Mutasi Stok
+
+|Pemilik Toko UMKM (Seller)|
+start
+:Membuka menu Laporan -> "RPT-06 Riwayat Mutasi Stok";
+:Memilih filter (Rentang Tanggal, Produk/Varian tertentu, Jenis Mutasi: Semua / Masuk / Keluar / Batal / Opname);
+
+|Sistem (Laravel & MySQL)|
+:Validasi filter tanggal & verifikasi StorePolicy;
+:Query tabel stock_movements milik store_id sesuai filter, urut kronologis terbaru;
+:Hitung ringkasan periode (Total Unit Masuk, Total Unit Keluar, Total Penyesuaian Opname);
+:Paginasi log mutasi stok beserta relasi produk, referensi invoice, & nama pelaku;
+
+if (Ditemukan data mutasi pada filter?) then (Ya)
+  |Pemilik Toko UMKM (Seller)|
+  :Melihat kartu rekap masuk/keluar & tabel log audit mutasi stok (Stok Awal, +/- Perubahan, Stok Akhir, Keterangan);
+  if (Ingin ekspor log mutasi?) then (Ya)
+    :Klik "Ekspor PDF" atau "Ekspor Excel (.xlsx)" (UC-45);
+  else (Tidak)
+  endif
+  stop
+else (Tidak)
+  |Pemilik Toko UMKM (Seller)|
+  :Melihat pesan "Belum ada riwayat mutasi stok pada periode/filter ini";
+  stop
+endif
+
+@enduml

@@ -1,0 +1,37 @@
+@startuml TokoKita_Sequence_UC28_Pantau_Peringatan_Stok_Menipis
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-28: Pantau Peringatan Stok Menipis (Low Stock Alert)
+
+actor "Pemilik Toko UMKM\n(Seller)" as Seller
+boundary "SellerDashboardView\n(Blade)" as View
+control "SellerDashboardController /\nSellerStockController" as Ctrl
+control "StockService" as Svc
+entity "Product &\nProductVariant" as ProdModel
+database "MySQL" as DB
+
+Seller -> View : Buka Dashboard Toko atau Daftar Produk
+View -> Ctrl : GET /seller/dashboard
+Ctrl -> ProdModel : Query item milik store_id WHERE stock <= min_stock_threshold
+ProdModel -> DB : SELECT products, product_variants WHERE store_id = ? AND stock <= min_stock_threshold
+DB --> ProdModel : Koleksi item stok kritis
+Ctrl --> View : Render widget "Peringatan Stok Kritis" & badge "Menipis/Habis"
+View --> Seller : Tampilkan daftar produk/varian stok kritis
+
+alt Seller klik "Tambah Stok" (Restock Cepat)
+    Seller -> View : Klik "Tambah Stok", isi jumlah masuk & catatan lalu simpan
+    View -> Ctrl : POST /seller/stocks/quick-restock
+    Ctrl -> Svc : adjustStock(type='restock', +qty) (UC-27)
+    Svc -> DB : UPDATE stock & INSERT stock_movements
+    DB --> Svc : Stok terbaru
+    Ctrl --> View : Refresh widget & daftar produk
+    View --> Seller : Item hilang dari daftar kritis jika stock > min_stock_threshold
+else Seller hanya memantau / buka RPT-05
+    Seller -> View : Navigasi ke RPT-05 Laporan Posisi & Valuasi Stok (UC-40)
+end
+
+@enduml

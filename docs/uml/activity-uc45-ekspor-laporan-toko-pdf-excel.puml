@@ -1,0 +1,36 @@
+@startuml TokoKita_Activity_UC45_Ekspor_Laporan_Toko_PDF_Excel
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-45: Ekspor Laporan Toko ke PDF / Excel
+
+|Pemilik Toko UMKM (Seller)|
+start
+:Pada halaman salah satu laporan RPT-01 s.d. RPT-09, telah menerapkan filter yang diinginkan;
+:Klik tombol "Ekspor PDF" atau "Ekspor Excel (.xlsx)";
+
+|Sistem (Laravel & MySQL)|
+:Verifikasi StorePolicy & validasi ulang parameter filter + jenis laporan;
+:Menjalankan ReportService yang sama dengan tampilan dashboard agar angka konsisten 100%;
+
+if (Ada data laporan yang dapat diekspor?) then (Ya)
+  if (Format pilihan == PDF?) then (PDF)
+    :Memuat data toko (Logo, Nama Toko, Alamat) sebagai kop laporan resmi;
+    :Render view Blade khusus cetak ke DomPDF (orientasi Portrait/Landscape sesuai lebar tabel);
+    :Stream/download file .pdf dengan nama berstempel tanggal;
+  else (Excel .xlsx)
+    :Memanggil Export Class Maatwebsite/Laravel Excel (WithHeadings, WithMapping, WithStyles);
+    :Generate & download file .xlsx dengan format angka & kolom terstruktur;
+  endif
+  |Pemilik Toko UMKM (Seller)|
+  :Menerima & menyimpan file hasil unduhan laporan di perangkat;
+  stop
+else (Tidak - Data Kosong)
+  |Pemilik Toko UMKM (Seller)|
+  :Melihat notifikasi bahwa tidak ada data untuk diekspor pada filter tersebut;
+  stop
+endif
+
+@enduml

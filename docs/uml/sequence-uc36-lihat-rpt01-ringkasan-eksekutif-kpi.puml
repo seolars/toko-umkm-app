@@ -1,0 +1,39 @@
+@startuml TokoKita_Sequence_UC36_Lihat_RPT01_Ringkasan_Eksekutif_KPI
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-36: Lihat RPT-01 Ringkasan Eksekutif & KPI
+
+actor "Pemilik Toko UMKM\n(Seller)" as Seller
+boundary "SellerReportView\n(Blade & Chart.js)" as View
+control "SellerReportController" as Ctrl
+control "StorePolicy &\nReportService" as Svc
+entity "Order, OrderItem &\nStore" as Model
+database "MySQL" as DB
+
+Seller -> View : Buka Dashboard Utama / RPT-01 & pilih filter periode
+View -> Ctrl : GET /seller/reports/executive?period=...
+Ctrl -> Svc : authorize('viewReports', $store) & validasi rentang tanggal
+Ctrl -> Svc : getExecutiveSummary($store, $dateRange)
+Svc -> Model : Query pesanan completed pada periode terpilih & periode pembanding sebelumnya
+Model -> DB : SELECT SUM(subtotal), SUM(total), COUNT(*), SUM(qty) FROM orders/order_items
+DB --> Model : Agregat periode & pembanding
+Svc -> Svc : Hitung Omzet Kotor, Net Sales, AOV, Pertumbuhan MoM/WoW, & dataset time-series
+
+alt Terdapat transaksi pada periode terpilih
+    Svc --> Ctrl : KPI summary + dataset Line/Area Chart
+    Ctrl --> View : Render dashboard dengan KPI Cards & grafik Chart.js
+    View --> Seller : Tampilkan KPI & grafik tren pendapatan
+    opt Ingin mencetak Ringkasan Eksekutif
+        Seller -> View : Klik "Ekspor PDF" (UC-45)
+    end
+else Tidak ada transaksi pada periode terpilih
+    Svc --> Ctrl : KPI bernilai 0 & dataset grafik kosong
+    Ctrl --> View : Render tampilan KPI 0 & empty chart state
+    View --> Seller : Tampilkan KPI 0 beserta keterangan belum ada transaksi
+end
+
+@enduml

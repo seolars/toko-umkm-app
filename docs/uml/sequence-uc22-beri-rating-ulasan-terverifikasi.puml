@@ -1,0 +1,42 @@
+@startuml TokoKita_Sequence_UC22_Beri_Rating_Ulasan_Terverifikasi
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-22: Beri Rating & Ulasan Terverifikasi
+
+actor "Pembeli Umum\n(Buyer)" as Buyer
+boundary "ReviewModal /\nOrderView (Blade)" as View
+control "ProductReviewController" as Ctrl
+control "Storage\n(Filesystem)" as Storage
+entity "ProductReview,\nProduct & Store" as RevModel
+database "MySQL" as DB
+
+Buyer -> View : Pada pesanan "Selesai", klik "Beri Ulasan", pilih bintang (1-5), tulis komentar & foto
+View -> Ctrl : POST /buyer/order-items/{item}/review (StoreReviewRequest)
+Ctrl -> RevModel : Cek kepemilikan order, status == completed, & order_item belum pernah diulas
+RevModel -> DB : SELECT order_items, orders, product_reviews
+DB --> RevModel : Status kelayakan ulasan
+
+alt Syarat ulasan terverifikasi terpenuhi & input valid
+    opt Ada foto ulasan diunggah
+        Ctrl -> Storage : store('reviews', hashedName)
+        Storage --> Ctrl : $photoPath
+    end
+    Ctrl -> DB : DB::beginTransaction()
+    Ctrl -> RevModel : ProductReview::create(product_id, order_item_id, user_id, rating, comment, photo_path)
+    RevModel -> DB : INSERT INTO product_reviews (...)
+    Ctrl -> RevModel : Hitung ulang AVG(rating) -> update products.rating_avg & stores.rating_avg
+    RevModel -> DB : UPDATE products & stores SET rating_avg = ?
+    Ctrl -> RevModel : Kirim DatabaseNotification ke Pemilik Toko
+    Ctrl -> DB : DB::commit()
+    Ctrl --> View : Redirect back dengan flash message sukses
+    View --> Buyer : Tampilkan pesan "Terima kasih, ulasan Anda telah diterbitkan"
+else Sudah pernah mengulas atau input tidak valid
+    Ctrl --> View : Redirect back withErrors
+    View --> Buyer : Tampilkan pesan error (sudah mengulas / rating wajib dipilih)
+end
+
+@enduml

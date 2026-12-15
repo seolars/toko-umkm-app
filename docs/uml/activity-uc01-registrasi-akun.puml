@@ -1,0 +1,39 @@
+@startuml TokoKita_Activity_UC01_Registrasi_Akun
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-01: Registrasi Akun
+
+|Pengunjung Tamu (Guest)|
+start
+:Membuka halaman registrasi akun TokoKita;
+:Memilih jenis peran awal (Pembeli Umum / Pemilik UMKM);
+:Mengisi form registrasi\n(Nama lengkap, Email, No. HP, Password, Konfirmasi Password);
+:Menyetujui Syarat & Ketentuan lalu klik "Daftar";
+
+|Sistem (Laravel & MySQL)|
+:Menerapkan rate limiting & proteksi CSRF;
+:Memvalidasi format input & aturan password;
+
+if (Input valid & Email belum terdaftar?) then (Ya)
+  :Melakukan hashing password (Bcrypt/Argon2id);
+  :Menyimpan data user baru ke tabel users\ndengan role sesuai pilihan;
+  :Membuat session login & token verifikasi email;
+  :Mengirim notifikasi selamat datang / verifikasi email;
+  |Pengunjung Tamu (Guest)|
+  if (Mendaftar sebagai Pemilik UMKM?) then (Ya)
+    :Diarahkan ke halaman formulir Pengajuan Buka Toko (UC-24);
+  else (Tidak)
+    :Diarahkan ke Beranda / Dashboard Pembeli;
+  endif
+  stop
+else (Tidak)
+  :Mengembalikan pesan error validasi\n(misal email sudah digunakan / password tidak cocok);
+  |Pengunjung Tamu (Guest)|
+  :Melihat pesan error & memperbaiki data input;
+  stop
+endif
+
+@enduml

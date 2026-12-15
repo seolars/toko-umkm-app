@@ -1,0 +1,50 @@
+@startuml TokoKita_Sequence_UC14_Gunakan_Kode_Voucher_Toko
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-14: Gunakan Kode Voucher Toko
+
+actor "Pembeli Umum\n(Buyer)" as Buyer
+boundary "CheckoutView\n(Blade / AJAX)" as View
+control "CheckoutVoucherController" as Ctrl
+control "VoucherService" as Svc
+entity "Voucher &\nVoucherUsage" as VoucherModel
+database "MySQL" as DB
+
+Buyer -> View : Masukkan kode voucher pada toko tertentu & klik "Terapkan Voucher"
+View -> Ctrl : POST /checkout/apply-voucher (store_id, code, subtotal)
+Ctrl -> Svc : validateAndCalculate(user_id, store_id, code, subtotal)
+Svc -> VoucherModel : where('store_id', $storeId)->where('code', $code)->where('is_active', true)->first()
+VoucherModel -> DB : SELECT * FROM vouchers WHERE store_id = ? AND code = ?
+DB --> VoucherModel : $voucher / null
+
+alt Voucher ditemukan & status Aktif
+    Svc -> VoucherModel : Cek periode (start_at <= now <= end_at), kuota (used_count < quota), & min_purchase
+    Svc -> VoucherModel : Cek riwayat voucher_usages user_id
+    VoucherModel -> DB : SELECT COUNT(*) FROM voucher_usages WHERE voucher_id = ? AND user_id = ?
+    DB --> VoucherModel : Jumlah pemakaian user
+
+    alt Semua syarat voucher terpenuhi
+        alt Tipe diskon == percentage
+            Svc -> Svc : discount = min(subtotal * (value / 100), max_discount)
+        else Tipe diskon == fixed_amount
+            Svc -> Svc : discount = min(value, subtotal)
+        end
+        Svc --> Ctrl : Return nominal potongan diskon
+        Ctrl --> View : JSON / Update ringkasan diskon & total tagihan toko
+        View --> Buyer : Tampilkan nominal potongan voucher & total terbaru
+    else Syarat voucher tidak terpenuhi (kadaluarsa / kuota habis / min. belanja kurang)
+        Svc --> Ctrl : Throw VoucherInvalidException(alasan)
+        Ctrl --> View : JSON 422 dengan alasan spesifik
+        View --> Buyer : Tampilkan pesan error validasi voucher
+    end
+else Voucher tidak ditemukan / tidak aktif
+    Svc --> Ctrl : Throw VoucherNotFoundException
+    Ctrl --> View : JSON 404 ('Kode voucher tidak ditemukan untuk toko ini')
+    View --> Buyer : Tampilkan pesan kode voucher tidak ditemukan
+end
+
+@enduml

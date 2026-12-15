@@ -1,0 +1,42 @@
+@startuml TokoKita_Sequence_UC39_Lihat_RPT04_Laporan_Performa_Produk
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-39: Lihat RPT-04 Laporan Performa Produk
+
+actor "Pemilik Toko UMKM\n(Seller)" as Seller
+boundary "ProductPerfView\n(Blade & Chart.js)" as View
+control "SellerReportController" as Ctrl
+control "ReportService" as Svc
+entity "Product &\nOrderItem" as ProdModel
+database "MySQL" as DB
+
+Seller -> View : Buka RPT-04 & pilih filter (tanggal, kategori, urutkan: Unit / Omzet / Rating)
+View -> Ctrl : GET /seller/reports/products?start_date=...&end_date=...&category_id=...&sort=...
+Ctrl -> Svc : getProductPerformance($store, $filters)
+Svc -> ProdModel : Agregasi order_items pada orders completed (Unit Terjual, Omzet, Estimasi Profit, Rating)
+ProdModel -> DB : SELECT products, SUM(qty), SUM(line_total), SUM((sell_price - cost_price)*qty) GROUP BY product_id
+DB --> ProdModel : Data Top Selling & kontribusi per kategori
+Svc -> ProdModel : Identifikasi produk Slow-Moving (produk aktif terjual = 0 atau terendah pada periode)
+ProdModel -> DB : SELECT products LEFT JOIN order_items ...
+DB --> ProdModel : Daftar produk Slow-Moving
+Svc --> Ctrl : $topSelling, $slowMoving, $barChartData, $pieChartData
+Ctrl --> View : Render rpt04-product-performance.blade.php
+View --> Seller : Tampilkan Horizontal Bar Chart Top 10 & Pie Chart Kontribusi Kategori
+
+alt Pilih Tab: Produk Terlaris (Top Selling)
+    Seller -> View : Lihat tab Top Selling
+    View --> Seller : Tampilkan peringkat produk berkinerja terbaik
+else Pilih Tab: Produk Kurang Laku (Slow-Moving)
+    Seller -> View : Klik tab Slow-Moving
+    View --> Seller : Tampilkan daftar produk slow-moving untuk evaluasi diskon/promosi
+end
+
+opt Ingin ekspor laporan performa produk
+    Seller -> View : Klik "Ekspor PDF" atau "Ekspor Excel (.xlsx)" (UC-45)
+end
+
+@enduml

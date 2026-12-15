@@ -1,0 +1,50 @@
+@startuml TokoKita_Sequence_UC34_Catat_Pengeluaran_Operasional_Toko
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-34: Catat Pengeluaran Operasional Toko
+
+actor "Pemilik Toko UMKM\n(Seller)" as Seller
+boundary "SellerExpenseView\n(Blade)" as View
+control "SellerExpenseController" as Ctrl
+control "StoreExpensePolicy &\nStorage" as Svc
+entity "StoreExpense\n(Eloquent Model)" as ExpModel
+database "MySQL" as DB
+
+Seller -> View : Buka menu "Pengeluaran Operasional"
+
+alt Aksi: Tambah / Edit Pengeluaran
+    Seller -> View : Isi tanggal, kategori biaya, nominal Rp, deskripsi, & nota opsional lalu klik "Simpan"
+    View -> Ctrl : POST /seller/expenses atau PUT /seller/expenses/{id}
+    Ctrl -> Ctrl : Validasi tanggal, nominal > 0, & file nota (maks. 2 MB)
+
+    alt Validasi lolos
+        opt Ada file bukti nota diunggah
+            Ctrl -> Svc : Storage::store('expenses', hashedName)
+            Svc --> Ctrl : $receiptPath
+        end
+        Ctrl -> ExpModel : create(...) atau update(...) dengan store_id = $store->id
+        ExpModel -> DB : INSERT / UPDATE store_expenses
+        DB --> ExpModel : Sukses
+        Ctrl --> View : Redirect back dengan daftar pengeluaran & total biaya terbaru
+        View --> Seller : Tampilkan daftar pengeluaran (otomatis terhitung pada RPT-03 Laba Rugi)
+    else Validasi gagal
+        Ctrl --> View : Redirect back withErrors
+        View --> Seller : Tampilkan pesan kesalahan validasi
+    end
+
+else Aksi: Hapus Pengeluaran
+    Seller -> View : Klik "Hapus" pada baris pengeluaran & konfirmasi
+    View -> Ctrl : DELETE /seller/expenses/{id}
+    Ctrl -> Svc : authorize('delete', $expense)
+    Ctrl -> Svc : Hapus file nota terkait dari storage (jika ada)
+    Ctrl -> ExpModel : delete()
+    ExpModel -> DB : DELETE FROM store_expenses WHERE id = ?
+    Ctrl --> View : Redirect back dengan rekap biaya diperbarui
+    View --> Seller : Daftar pengeluaran & rekap biaya diperbarui
+end
+
+@enduml

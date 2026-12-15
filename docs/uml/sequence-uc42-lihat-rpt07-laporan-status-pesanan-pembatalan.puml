@@ -1,0 +1,35 @@
+@startuml TokoKita_Sequence_UC42_Lihat_RPT07_Laporan_Status_Pesanan_Pembatalan
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-42: Lihat RPT-07 Laporan Status Pesanan & Tingkat Pembatalan
+
+actor "Pemilik Toko UMKM\n(Seller)" as Seller
+boundary "OrderStatusReportView\n(Blade & Chart.js)" as View
+control "SellerReportController" as Ctrl
+control "ReportService" as Svc
+entity "Order &\nComplaint" as OrderModel
+database "MySQL" as DB
+
+Seller -> View : Buka RPT-07 & pilih filter Rentang Tanggal & Status Pesanan
+View -> Ctrl : GET /seller/reports/order-status?start_date=...&end_date=...&status=...
+Ctrl -> Svc : getOrderStatusReport($store, $filters)
+Svc -> OrderModel : Agregasi jumlah & nilai pesanan per status + rata-rata selisih (paid_at -> shipped_at)
+OrderModel -> DB : SELECT status, COUNT(*), SUM(total), AVG(TIMESTAMPDIFF(HOUR, paid_at, shipped_at)) FROM orders
+DB --> OrderModel : Statistik status & waktu proses
+Svc -> OrderModel : Kelompokkan alasan pembatalan/komplain terbanyak & rincian pesanan batal/retur
+OrderModel -> DB : SELECT cancel_reason, COUNT(*) FROM orders WHERE status = 'cancelled' GROUP BY cancel_reason
+DB --> OrderModel : Rincian alasan batal
+Svc -> Svc : Hitung Fulfillment Rate (%) & Cancellation Rate (%) + dataset Pie & Bar Chart
+Svc --> Ctrl : $metrics, $pieChart, $barChart, $cancelledOrders
+Ctrl --> View : Render rpt07-order-status.blade.php
+View --> Seller : Tampilkan Summary Cards, Pie Chart Status, Bar Chart Alasan Batal, & tabel rincian
+
+opt Ingin ekspor laporan status pesanan
+    Seller -> View : Klik "Ekspor PDF" atau "Ekspor Excel (.xlsx)" (UC-45)
+end
+
+@enduml

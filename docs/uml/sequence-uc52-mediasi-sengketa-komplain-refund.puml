@@ -1,0 +1,53 @@
+@startuml TokoKita_Sequence_UC52_Mediasi_Sengketa_Komplain_Refund
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-52: Mediasi Sengketa Komplain / Refund
+
+actor "Admin Platform\n(Super Admin)" as Admin
+boundary "AdminDisputeView\n(Blade)" as View
+control "AdminComplaintController" as Ctrl
+control "WalletService &\nAuditLogService" as Svc
+entity "Complaint, Order &\nStore" as CompModel
+database "MySQL" as DB
+
+Admin -> View : Buka menu "Mediasi Komplain & Sengketa"
+View -> Ctrl : GET /admin/complaints/{complaint}
+Ctrl -> CompModel : Query complaints WHERE status IN ('seller_agreed', 'escalated_to_admin') with('order', 'messages')
+CompModel -> DB : SELECT complaints, orders, complaint_messages
+DB --> CompModel : Detail bukti foto pembeli & tanggapan penjual
+Ctrl --> View : Render ruang mediasi sengketa
+View --> Admin : Tampilkan bukti pembeli, argumen penjual, & form keputusan akhir
+
+alt Keputusan Admin: Menangkan Pembeli (Setujui Refund)
+    Admin -> View : Isi catatan keputusan & klik "Putuskan Refund ke Pembeli"
+    View -> Ctrl : PATCH /admin/complaints/{complaint}/resolve-refund (resolution_note)
+    Ctrl -> DB : DB::beginTransaction()
+    Ctrl -> CompModel : Update complaints (status='resolved_refund', resolved_by=admin_id, resolution_note, resolved_at=now)
+    Ctrl -> CompModel : Update order -> status='refunded', refund_status='approved' & INSERT order_status_histories
+    CompModel -> DB : UPDATE complaints, orders & INSERT histories
+    Ctrl -> Svc : AuditLogService::log('complaint.resolved_refund', $complaint)
+    Svc -> DB : INSERT INTO audit_logs
+    Ctrl -> CompModel : Kirim DatabaseNotification keputusan refund ke Pembeli & Seller
+    Ctrl -> DB : DB::commit()
+    Ctrl --> View : Redirect back dengan status Selesai (Refund)
+
+else Keputusan Admin: Menangkan Penjual (Lanjutkan Selesai)
+    Admin -> View : Isi catatan keputusan & klik "Tolak Komplain & Selesaikan Pesanan"
+    View -> Ctrl : PATCH /admin/complaints/{complaint}/resolve-seller (resolution_note)
+    Ctrl -> DB : DB::beginTransaction()
+    Ctrl -> CompModel : Update complaints (status='resolved_seller', resolved_by=admin_id, resolution_note, resolved_at=now)
+    Ctrl -> CompModel : Update order -> status='completed', completed_at=now & INSERT order_status_histories
+    Ctrl -> Svc : WalletService::creditOrderEarning($order) (kredit saldo bersih ke wallet toko)
+    Svc -> DB : UPDATE stores.wallet_balance & INSERT wallet_transactions
+    Ctrl -> Svc : AuditLogService::log('complaint.resolved_seller', $complaint)
+    Svc -> DB : INSERT INTO audit_logs
+    Ctrl -> CompModel : Kirim DatabaseNotification keputusan ke Pembeli & Seller
+    Ctrl -> DB : DB::commit()
+    Ctrl --> View : Redirect back dengan status Selesai (Menangkan Penjual)
+end
+
+@enduml

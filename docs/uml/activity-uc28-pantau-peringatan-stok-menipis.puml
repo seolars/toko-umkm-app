@@ -1,0 +1,31 @@
+@startuml TokoKita_Activity_UC28_Pantau_Peringatan_Stok_Menipis
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-28: Pantau Peringatan Stok Menipis (Low Stock Alert)
+
+|Sistem (Laravel & MySQL)|
+start
+:Setiap kali mutasi stok terjadi atau saat Seller membuka Dashboard Toko;
+:Query produk & varian milik toko dengan kondisi stock <= min_stock_threshold;
+
+|Pemilik Toko UMKM (Seller)|
+:Melihat widget "Peringatan Stok Kritis" pada Action Center Dashboard &\nbadge indikator "Stok Menipis / Habis" pada daftar produk;
+
+if (Seller menindaklanjuti peringatan?) then (Klik Restock Cepat)
+  :Klik tombol "Tambah Stok" pada item kritis;
+  :Mengisi jumlah stok masuk baru & catatan;
+  |Sistem (Laravel & MySQL)|
+  :Menjalankan pencatatan mutasi stok masuk (UC-27);
+  :Menghapus item dari daftar peringatan jika stock > min_stock_threshold;
+  |Pemilik Toko UMKM (Seller)|
+  :Melihat stok kembali berstatus "Aman";
+  stop
+else (Hanya Memantau / Buka Laporan Stok)
+  :Opsional membuka RPT-05 Laporan Posisi & Valuasi Stok (UC-40);
+  stop
+endif
+
+@enduml

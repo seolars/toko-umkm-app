@@ -1,0 +1,57 @@
+@startuml TokoKita_Activity_UC25_Kelola_Profil_Rekening_Status_Toko
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-25: Kelola Profil, Rekening & Status Buka/Tutup Toko
+
+|Pemilik Toko UMKM (Seller)|
+start
+:Membuka menu "Pengaturan Toko" di Dashboard Seller;
+
+|Sistem (Laravel & MySQL)|
+:Verifikasi StorePolicy (toko milik user & status == active);
+:Memuat data profil toko, alamat asal pengiriman, rekening bank, & status operasional;
+
+|Pemilik Toko UMKM (Seller)|
+if (Bagian yang diubah?) then (Profil & Jam Operasional)
+  :Mengubah deskripsi, kota asal, logo/banner, atau jam operasional;
+  :Klik "Simpan Profil Toko";
+  |Sistem (Laravel & MySQL)|
+  :Validasi input & gambar; update tabel stores;
+  |Pemilik Toko UMKM (Seller)|
+  :Melihat konfirmasi profil toko diperbarui;
+  stop
+
+elseif (Toggle Buka / Tutup Toko) then (Status Buka/Tutup)
+  :Mengubah saklar status operasional (Buka <-> Tutup Sementara / Mode Libur);
+  |Sistem (Laravel & MySQL)|
+  :Update kolom is_open pada tabel stores;
+  if (is_open == false?) then (Tutup)
+    :Menonaktifkan tombol "Tambah ke Keranjang" di etalase publik toko;
+  else (Buka)
+    :Mengaktifkan kembali pemesanan pada etalase publik toko;
+  endif
+  |Pemilik Toko UMKM (Seller)|
+  :Melihat status operasional toko terbaru;
+  stop
+
+else (Ubah Rekening Pencairan)
+  :Memperbarui Nama Bank, Nomor Rekening, & Nama Pemilik Rekening;
+  :Memasukkan password akun untuk konfirmasi keamanan;
+  |Sistem (Laravel & MySQL)|
+  :Verifikasi password user & validasi nomor rekening;
+  if (Password benar & input valid?) then (Ya)
+    :Update data rekening pada tabel stores & catat ke audit_logs;
+    |Pemilik Toko UMKM (Seller)|
+    :Melihat konfirmasi rekening pencairan berhasil diperbarui;
+    stop
+  else (Tidak)
+    |Pemilik Toko UMKM (Seller)|
+    :Melihat pesan password konfirmasi salah;
+    stop
+  endif
+endif
+
+@enduml

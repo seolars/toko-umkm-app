@@ -1,0 +1,37 @@
+@startuml TokoKita_Activity_UC38_Lihat_RPT03_Laporan_Laba_Rugi_Sederhana
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-38: Lihat RPT-03 Laporan Laba Rugi Sederhana
+
+|Pemilik Toko UMKM (Seller)|
+start
+:Membuka menu Laporan -> "RPT-03 Laba Rugi Sederhana";
+:Memilih periode bulan/tahun atau rentang tanggal kustom;
+
+|Sistem (Laravel & MySQL)|
+:Validasi rentang periode & verifikasi StorePolicy;
+:Query total Pendapatan Penjualan Terealisasi dari orders berstatus completed;
+:Query total HPP (sum(order_items.cost_price * qty)) pada pesanan selesai;
+:Hitung Laba Kotor = Pendapatan Terealisasi - Total HPP;
+:Query total Biaya Layanan Platform (platform_fee) pada periode tersebut;
+:Query rincian Pengeluaran Operasional Toko (tabel store_expenses) dikelompokkan per kategori biaya;
+:Hitung Laba Bersih = Laba Kotor - Biaya Layanan Platform - Total Pengeluaran Operasional;
+:Hitung Margin Laba Bersih (%) & data perbandingan bulanan untuk Grouped Bar / Combo Chart;
+
+|Pemilik Toko UMKM (Seller)|
+:Melihat kartu ringkasan Laba Kotor & Laba Bersih, grafik perbandingan Pemasukan vs Pengeluaran vs Laba, serta tabel struktur Laba Rugi;
+if (Status Laba Bersih < 0?) then (Rugi)
+  :Melihat indikator peringatan defisit (merah) agar pemilik toko mengevaluasi biaya/HPP;
+else (Untung)
+  :Melihat indikator surplus & persentase margin laba;
+endif
+if (Ingin ekspor laporan keuangan?) then (Ya)
+  :Klik "Ekspor PDF" atau "Ekspor Excel (.xlsx)" (UC-45);
+else (Tidak)
+endif
+stop
+
+@enduml

@@ -1,0 +1,60 @@
+@startuml TokoKita_Sequence_UC32_Kelola_Voucher_Diskon_Toko
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-32: Kelola Voucher Diskon Toko
+
+actor "Pemilik Toko UMKM\n(Seller)" as Seller
+boundary "SellerVoucherView\n(Blade)" as View
+control "SellerVoucherController" as Ctrl
+control "VoucherPolicy" as Policy
+entity "Voucher &\nVoucherUsage" as VoucherModel
+database "MySQL" as DB
+
+Seller -> View : Buka menu "Promosi & Voucher Toko"
+
+alt Aksi: Buat / Edit Voucher
+    Seller -> View : Isi kode unik, tipe (persen/nominal), nilai, maks. diskon, min. belanja, kuota, & periode
+    View -> Ctrl : POST /seller/vouchers atau PUT /seller/vouchers/{id}
+    Ctrl -> Ctrl : Validasi input (kode unik per toko, nilai > 0, persen <= 100%, end_at > start_at)
+
+    alt Validasi lolos
+        Ctrl -> VoucherModel : create(...) atau update(...) dengan store_id = $store->id
+        VoucherModel -> DB : INSERT / UPDATE vouchers
+        DB --> VoucherModel : Sukses
+        Ctrl --> View : Redirect ke daftar voucher dengan flash sukses
+        View --> Seller : Voucher tampil di daftar promo & siap dipakai di Checkout (UC-14)
+    else Validasi gagal
+        Ctrl --> View : Redirect back withErrors
+        View --> Seller : Tampilkan pesan error validasi voucher
+    end
+
+else Aksi: Nonaktifkan / Aktifkan Voucher
+    Seller -> View : Klik tombol Aktifkan / Nonaktifkan
+    View -> Ctrl : PATCH /seller/vouchers/{id}/toggle
+    Ctrl -> Policy : authorize('update', $voucher)
+    Ctrl -> VoucherModel : update(['is_active' => !$voucher->is_active])
+    VoucherModel -> DB : UPDATE vouchers SET is_active = ?
+    Ctrl --> View : Redirect back dengan status diperbarui
+    View --> Seller : Status keaktifan voucher diperbarui
+
+else Aksi: Hapus Voucher
+    Seller -> View : Klik "Hapus Voucher" & konfirmasi
+    View -> Ctrl : DELETE /seller/vouchers/{id}
+    Ctrl -> Policy : authorize('delete', $voucher)
+    Ctrl -> VoucherModel : Cek apakah used_count > 0
+    alt Voucher sudah pernah digunakan
+        Ctrl -> VoucherModel : Soft delete / set is_active = false agar histori voucher_usages tetap terjaga
+        VoucherModel -> DB : UPDATE vouchers SET deleted_at = NOW()
+    else Belum pernah digunakan
+        Ctrl -> VoucherModel : forceDelete()
+        VoucherModel -> DB : DELETE FROM vouchers WHERE id = ?
+    end
+    Ctrl --> View : Redirect back dengan pesan sukses
+    View --> Seller : Daftar voucher diperbarui
+end
+
+@enduml

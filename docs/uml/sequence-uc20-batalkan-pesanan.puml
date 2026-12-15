@@ -1,0 +1,47 @@
+@startuml TokoKita_Sequence_UC20_Batalkan_Pesanan
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-20: Batalkan Pesanan (Sebelum Dibayar / Dikirim)
+
+actor "Pembeli Umum\n(Buyer)" as Buyer
+boundary "BuyerOrderView\n(Blade)" as View
+control "BuyerOrderController" as Ctrl
+control "OrderPolicy &\nStockService" as Svc
+entity "Order &\nOrderStatusHistory" as OrderModel
+database "MySQL" as DB
+
+Buyer -> View : Klik "Batalkan Pesanan", pilih/isi alasan pembatalan, & konfirmasi
+View -> Ctrl : PATCH /buyer/orders/{order}/cancel (reason)
+Ctrl -> Svc : authorize('cancel', $order) & cek status pesanan saat ini
+
+alt Status == pending_payment (Belum Dibayar)
+    Ctrl -> DB : DB::beginTransaction()
+    Ctrl -> OrderModel : Update order (dan order lain pada payment sama) -> status='cancelled', cancel_reason
+    OrderModel -> DB : UPDATE orders & INSERT order_status_histories
+    Ctrl -> Svc : restockOrderItems($order, type='cancel_restock')
+    Svc -> DB : UPDATE products/variants stock += qty & INSERT stock_movements
+    Ctrl -> DB : DB::commit()
+    Ctrl --> View : Redirect back dengan notifikasi pesanan dibatalkan
+    View --> Buyer : Tampilkan status pesanan "Dibatalkan"
+
+else Status == paid atau processing (Sudah Dibayar, Belum Dikirim)
+    Ctrl -> DB : DB::beginTransaction()
+    Ctrl -> OrderModel : Update order -> status='cancelled', refund_status='pending_refund', cancel_reason
+    OrderModel -> DB : UPDATE orders & INSERT order_status_histories
+    Ctrl -> Svc : restockOrderItems($order, type='cancel_restock')
+    Svc -> DB : UPDATE products/variants stock += qty & INSERT stock_movements
+    Ctrl -> OrderModel : Kirim DatabaseNotification pembatalan ke Pemilik Toko & Admin Platform
+    Ctrl -> DB : DB::commit()
+    Ctrl --> View : Redirect back dengan info proses refund
+    View --> Buyer : Tampilkan status "Dibatalkan" & informasi pengembalian dana
+
+else Status sudah Dikirim / Selesai / Batal
+    Ctrl --> View : Redirect back withError('Pesanan tidak dapat dibatalkan langsung')
+    View --> Buyer : Tampilkan pesan gunakan fitur Komplain jika barang sudah dikirim
+end
+
+@enduml

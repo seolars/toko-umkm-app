@@ -1,0 +1,64 @@
+@startuml TokoKita_Activity_UC04_Kelola_Multi_Alamat
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-04: Kelola Multi-Alamat Pengiriman
+
+|Pembeli Umum (Buyer)|
+start
+:Membuka halaman "Daftar Alamat Pengiriman";
+
+|Sistem (Laravel & MySQL)|
+:Mengambil semua alamat milik user_id dari tabel user_addresses;
+
+|Pembeli Umum (Buyer)|
+if (Aksi yang dipilih?) then (Tambah / Ubah Alamat)
+  :Mengisi/mengedit form alamat\n(Label Alamat, Nama Penerima, No. HP, Provinsi, Kota/Zona, Kecamatan, Alamat Lengkap, Kode Pos);
+  :Opsional mencentang "Jadikan Alamat Utama";
+  :Klik "Simpan Alamat";
+
+  |Sistem (Laravel & MySQL)|
+  :Validasi seluruh field alamat & master kota/zona;
+  if (Validasi berhasil?) then (Ya)
+    :Mulai DB::transaction;
+    if (Ditandai sebagai Alamat Utama?) then (Ya)
+      :Set is_default = false untuk semua alamat lama milik user;
+    else (Tidak)
+    endif
+    :Simpan/update record di tabel user_addresses;
+    :Commit transaksi;
+    |Pembeli Umum (Buyer)|
+    :Melihat daftar alamat terbaru beserta badge "Utama";
+    stop
+  else (Tidak)
+    |Pembeli Umum (Buyer)|
+    :Melihat pesan kesalahan validasi field;
+    stop
+  endif
+
+elseif (Set Alamat Utama) then (Set Utama)
+  :Klik tombol "Jadikan Utama" pada salah satu alamat;
+  |Sistem (Laravel & MySQL)|
+  :Verifikasi kepemilikan alamat (Policy user_id);
+  :DB::transaction -> reset is_default lama, set is_default = true pada alamat dipilih;
+  |Pembeli Umum (Buyer)|
+  :Melihat status alamat utama terbarui;
+  stop
+
+else (Hapus Alamat)
+  :Klik tombol "Hapus" & konfirmasi penghapusan;
+  |Sistem (Laravel & MySQL)|
+  :Verifikasi kepemilikan alamat (Policy user_id);
+  if (Alamat sedang dipakai pada pesanan aktif atau satu-satunya alamat utama?) then (Ya - Cek Aturan)
+    :Hapus alamat (jika satu-satunya utama, tidak ada default atau alihkan ke alamat tersisa);
+  else (Tidak)
+    :Hapus record dari user_addresses;
+  endif
+  |Pembeli Umum (Buyer)|
+  :Melihat notifikasi alamat berhasil dihapus;
+  stop
+endif
+
+@enduml

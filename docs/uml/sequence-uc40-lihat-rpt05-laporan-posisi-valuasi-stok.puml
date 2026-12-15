@@ -1,0 +1,32 @@
+@startuml TokoKita_Sequence_UC40_Lihat_RPT05_Laporan_Posisi_Valuasi_Stok
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-40: Lihat RPT-05 Laporan Posisi & Valuasi Inventaris Stok
+
+actor "Pemilik Toko UMKM\n(Seller)" as Seller
+boundary "InventoryReportView\n(Blade & Chart.js)" as View
+control "SellerReportController" as Ctrl
+control "ReportService" as Svc
+entity "Product &\nProductVariant" as StockModel
+database "MySQL" as DB
+
+Seller -> View : Buka RPT-05 & pilih filter (Kategori, Status Stok: Semua/Aman/Menipis/Habis)
+View -> Ctrl : GET /seller/reports/inventory?category_id=...&stock_status=...
+Ctrl -> Svc : getInventoryValuation($store, $filters)
+Svc -> StockModel : Query seluruh produk aktif & variannya milik store_id
+StockModel -> DB : SELECT products, product_variants WHERE store_id = ? AND status = 'active'
+DB --> StockModel : Daftar item stok
+Svc -> Svc : Klasifikasikan status (Aman / Menipis <= threshold / Habis == 0)\nHitung Valuasi Modal = sum(stock * cost_price) & Potensi Jual = sum(stock * sell_price)\nSiapkan dataset Doughnut Chart
+Svc --> Ctrl : $summary, $doughnutChart, $items
+Ctrl --> View : Render rpt05-inventory-valuation.blade.php
+View --> Seller : Tampilkan total unit, total valuasi modal/jual, Doughnut Chart, & tabel inventaris ber-badge status
+
+opt Ingin ekspor data valuasi stok
+    Seller -> View : Klik "Ekspor PDF" atau "Ekspor Excel (.xlsx)" (UC-45)
+end
+
+@enduml

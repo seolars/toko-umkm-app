@@ -1,0 +1,50 @@
+@startuml TokoKita_Sequence_UC24_Ajukan_Buka_Toko_UMKM
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-24: Ajukan Buka Toko UMKM
+
+actor "Pemilik Toko UMKM\n(Seller)" as Seller
+boundary "StoreOnboardingView\n(Blade)" as View
+control "SellerStoreController" as Ctrl
+control "Storage\n(Filesystem)" as Storage
+entity "Store &\nUser(Admin)" as StoreModel
+database "MySQL" as DB
+
+Seller -> View : Buka menu "Buka Toko UMKM"
+View -> Ctrl : GET /seller/store/create
+Ctrl -> StoreModel : where('user_id', auth()->id())->whereIn('status', ['pending', 'active'])->first()
+StoreModel -> DB : SELECT * FROM stores WHERE user_id = ?
+DB --> StoreModel : Data toko / null
+
+alt Sudah memiliki toko Aktif / Pending
+    Ctrl --> View : Redirect ke status pengajuan atau Dashboard Seller
+    View --> Seller : Tampilkan halaman status pengajuan / dashboard toko
+else Belum memiliki toko Aktif / Pending
+    Ctrl --> View : Render form pengajuan buka toko
+    View --> Seller : Tampilkan form usaha, rekening bank, logo, banner, & identitas
+    Seller -> View : Isi form lengkap, upload berkas, & klik "Ajukan Pembukaan Toko"
+    View -> Ctrl : POST /seller/store (StoreRegisterRequest)
+    Ctrl -> Ctrl : Validasi input form, keunikan slug, & tipe/ukuran berkas
+
+    alt Validasi lolos
+        Ctrl -> Storage : store('stores/logos', 'stores/banners', 'stores/docs')
+        Storage --> Ctrl : Path file tersimpan
+        Ctrl -> DB : DB::beginTransaction()
+        Ctrl -> StoreModel : Store::create(..., status='pending')
+        StoreModel -> DB : INSERT INTO stores (...)
+        Ctrl -> StoreModel : Kirim DatabaseNotification ke Admin Platform
+        StoreModel -> DB : INSERT INTO notifications
+        Ctrl -> DB : DB::commit()
+        Ctrl --> View : Redirect ke halaman status verifikasi toko
+        View --> Seller : Tampilkan status "Menunggu Verifikasi Admin" (UC-46)
+    else Validasi gagal
+        Ctrl --> View : Redirect back withErrors (misal nama toko sudah dipakai)
+        View --> Seller : Tampilkan pesan error validasi
+    end
+end
+
+@enduml

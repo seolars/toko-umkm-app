@@ -1,0 +1,74 @@
+@startuml TokoKita_Sequence_UC09_Kelola_Keranjang_Multi_Toko
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-09: Kelola Keranjang Belanja Multi-Toko
+
+actor "Pembeli Umum\n(Buyer)" as Buyer
+boundary "Product /\nCartView (Blade)" as View
+control "CartController" as Ctrl
+entity "Product &\nProductVariant" as ProdModel
+entity "CartItem\n(Eloquent Model)" as CartModel
+database "MySQL" as DB
+
+alt Aksi: Tambah ke Keranjang
+    Buyer -> View : Pilih varian (jika ada), masukkan qty, klik "Tambah ke Keranjang"
+    View -> Ctrl : POST /cart/items (product_id, variant_id, qty)
+    Ctrl -> ProdModel : Ambil product & store pemiliknya
+    ProdModel -> DB : SELECT products JOIN stores WHERE id = ?
+    DB --> ProdModel : Data produk & store.user_id
+
+    alt Produk milik toko sendiri (store.user_id == auth()->id())
+        Ctrl --> View : Redirect back withError('Tidak dapat membeli produk toko sendiri')
+        View --> Buyer : Tampilkan peringatan larangan beli produk sendiri
+    else Produk milik toko lain
+        Ctrl -> Ctrl : Cek store (active & is_open), product (active), & stok terkini
+        Ctrl -> CartModel : Cek qty eksisting di cart_items milik user untuk item sama
+        CartModel -> DB : SELECT * FROM cart_items WHERE user_id = ? AND ...
+        DB --> CartModel : Existing item / null
+
+        alt Stok mencukupi (existing_qty + qty <= available_stock) & min_order terpenuhi
+            Ctrl -> CartModel : updateOrCreate() cart_items
+            CartModel -> DB : INSERT / UPDATE cart_items
+            DB --> CartModel : Sukses
+            Ctrl --> View : Return sukses & update badge count keranjang
+            View --> Buyer : Tampilkan notifikasi sukses & badge keranjang bertambah
+        else Stok tidak mencukupi / toko sedang tutup
+            Ctrl --> View : Redirect back withError('Stok tidak mencukupi atau toko sedang tutup')
+            View --> Buyer : Tampilkan pesan error
+        end
+    end
+
+else Aksi: Kelola Halaman Keranjang
+    Buyer -> View : Buka halaman "Keranjang Belanja"
+    View -> Ctrl : GET /cart
+    Ctrl -> CartModel : Ambil seluruh cart_items with('product.store', 'variant') & groupBy('store_id')
+    CartModel -> DB : SELECT cart_items JOIN products, product_variants, stores
+    DB --> CartModel : Item terkelompok per toko
+    Ctrl --> View : Render halaman keranjang multi-toko
+    View --> Buyer : Tampilkan daftar item terkelompok per toko UMKM
+
+    alt Ubah Kuantitas
+        Buyer -> View : Ubah kuantitas (+/-)
+        View -> Ctrl : PATCH /cart/items/{id} (qty)
+        Ctrl -> CartModel : Cek stok terkini & update qty jika valid
+        CartModel -> DB : UPDATE cart_items SET qty = ?
+        Ctrl --> View : Return subtotal per toko & total terbaru
+        View --> Buyer : Tampilan subtotal & total diperbarui
+    else Hapus Item
+        Buyer -> View : Klik hapus item
+        View -> Ctrl : DELETE /cart/items/{id}
+        Ctrl -> CartModel : delete()
+        CartModel -> DB : DELETE FROM cart_items WHERE id = ?
+        Ctrl --> View : Redirect / refresh daftar keranjang
+        View --> Buyer : Tampilkan keranjang terbaru
+    else Pilih Item untuk Checkout
+        Buyer -> View : Centang item/toko & klik "Checkout"
+        View --> Buyer : Lanjut ke halaman Checkout (UC-11)
+    end
+end
+
+@enduml

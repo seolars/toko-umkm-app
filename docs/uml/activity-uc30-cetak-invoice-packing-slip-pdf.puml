@@ -1,0 +1,34 @@
+@startuml TokoKita_Activity_UC30_Cetak_Invoice_Packing_Slip_PDF
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-30: Cetak Invoice & Label Pengiriman / Packing Slip PDF
+
+|Pemilik Toko UMKM (Seller)|
+start
+:Pada halaman Kelola Pesanan / Detail Pesanan, memilih satu atau beberapa pesanan;
+:Memilih jenis dokumen cetak ("Cetak Invoice PDF" atau "Cetak Label Pengiriman / Packing Slip PDF");
+
+|Sistem (Laravel & MySQL)|
+:Verifikasi StorePolicy untuk seluruh order_id yang dipilih;
+
+if (Semua order milik toko Seller yang login?) then (Ya)
+  :Mengambil data detail pesanan (toko pengirim, penerima, alamat, item, varian, berat, kurir, no. invoice, total);
+  if (Jenis dokumen == Invoice?) then (Invoice)
+    :Render view Blade template Invoice resmi ke DomPDF;
+  else (Label Pengiriman / Packing Slip)
+    :Render view Blade template Label Pengiriman & daftar item packing ke DomPDF;
+  endif
+  :Generate stream / unduhan file PDF;
+  |Pemilik Toko UMKM (Seller)|
+  :Melihat / mengunduh file PDF siap cetak untuk ditempel pada paket;
+  stop
+else (Tidak)
+  |Pemilik Toko UMKM (Seller)|
+  :Melihat error 403 Forbidden (Akses Ditolak);
+  stop
+endif
+
+@enduml

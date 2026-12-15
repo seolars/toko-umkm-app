@@ -1,0 +1,34 @@
+@startuml TokoKita_Activity_UC39_Lihat_RPT04_Laporan_Performa_Produk
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-39: Lihat RPT-04 Laporan Performa Produk
+
+|Pemilik Toko UMKM (Seller)|
+start
+:Membuka menu Laporan -> "RPT-04 Performa Produk";
+:Memilih filter (Rentang Tanggal, Kategori Produk, Opsi Urutkan: Unit Terjual / Omzet / Rating);
+
+|Sistem (Laravel & MySQL)|
+:Validasi filter & verifikasi StorePolicy;
+:Agregasi order_items pada orders berstatus completed milik toko per produk & varian;
+:Hitung per produk: Total Unit Terjual, Total Omzet, Estimasi Profit (Omzet - HPP), & Rata-rata Rating;
+:Identifikasi daftar produk Terlaris (Top Selling) & produk Slow-Moving (produk aktif dengan terjual = 0 atau terendah pada periode);
+:Hitung kontribusi omzet per kategori produk untuk Pie Chart;
+
+|Pemilik Toko UMKM (Seller)|
+:Melihat Horizontal Bar Chart Top 10 Produk Terlaris & Pie Chart Kontribusi Kategori;
+if (Pilih tab tampilan?) then (Produk Terlaris / Top Selling)
+  :Melihat peringkat produk berkinerja terbaik;
+else (Produk Kurang Laku / Slow-Moving)
+  :Melihat daftar produk slow-moving untuk evaluasi diskon/promosi;
+endif
+if (Ingin ekspor laporan?) then (Ya)
+  :Klik "Ekspor PDF" atau "Ekspor Excel (.xlsx)" (UC-45);
+else (Tidak)
+endif
+stop
+
+@enduml

@@ -1,0 +1,40 @@
+@startuml TokoKita_Activity_UC23_Auto_Cancel_Auto_Restock
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-23: Auto-Cancel Pesanan Kadaluarsa & Auto-Restock
+
+|Laravel Scheduler (Sistem Otomatis)|
+start
+:Scheduler menjalankan Artisan Command setiap 15 menit (orders:expire-unpaid);
+
+|Sistem (Laravel & MySQL)|
+:Query tabel payments yang berstatus pending_payment dengan payment_deadline < now();
+
+if (Ada pembayaran kadaluarsa ditemukan?) then (Ya)
+  repeat :Untuk setiap parent payment yang kadaluarsa;
+    :DB::transaction;
+    :Update payment status = expired;
+    :Ambil semua orders terkait yang masih berstatus pending_payment;
+    :Update status orders = cancelled (cancel_reason = "Melewati batas waktu pembayaran");
+    :Catat histori perubahan status di order_status_histories;
+    :Kembalikan stok setiap order_item ke products / product_variants;
+    :Catat mutasi masuk ke tabel stock_movements (type = expired_restock);
+    if (Ada voucher yang terpakai?) then (Ya)
+      :Kurangi used_count voucher & tandai voucher_usage dibatalkan;
+    else (Tidak)
+    endif
+    :Kirim notifikasi in-app ke Pembeli bahwa pesanan dibatalkan otomatis;
+    :Commit transaksi;
+  repeat while (Masih ada payment kadaluarsa berikutnya?) is (Ya)
+  -> Tidak;
+  :Catat ringkasan jumlah order kadaluarsa ke system log;
+  stop
+else (Tidak)
+  :Selesai tanpa perubahan data;
+  stop
+endif
+
+@enduml

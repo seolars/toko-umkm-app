@@ -1,0 +1,42 @@
+@startuml TokoKita_Sequence_UC33_Balas_Ulasan_Produk
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-33: Balas Ulasan Produk
+
+actor "Pemilik Toko UMKM\n(Seller)" as Seller
+boundary "SellerReviewView\n(Blade)" as View
+control "SellerReviewController" as Ctrl
+control "ProductReviewPolicy" as Policy
+entity "ProductReview" as RevModel
+database "MySQL" as DB
+
+Seller -> View : Buka menu "Ulasan Pelanggan"
+View -> Ctrl : GET /seller/reviews?filter=...
+Ctrl -> RevModel : Query ulasan produk milik store_id (Semua / Belum Dibalas / Rating 1-3)
+RevModel -> DB : SELECT product_reviews JOIN products
+DB --> RevModel : Daftar ulasan terpaginasi
+Ctrl --> View : Render daftar ulasan pelanggan
+View --> Seller : Tampilkan daftar ulasan & tombol "Balas Ulasan"
+
+Seller -> View : Pilih ulasan, tulis teks balasan, & klik "Kirim Balasan"
+View -> Ctrl : POST /seller/reviews/{review}/reply (seller_reply)
+Ctrl -> Policy : authorize('reply', $review)
+Ctrl -> Ctrl : Validasi teks balasan tidak kosong
+
+alt Validasi & otorisasi lolos
+    Ctrl -> RevModel : update(['seller_reply' => $reply, 'replied_at' => now()])
+    RevModel -> DB : UPDATE product_reviews SET seller_reply = ?, replied_at = NOW()
+    Ctrl -> RevModel : Kirim DatabaseNotification ke Pembeli bahwa ulasan telah dibalas
+    RevModel -> DB : INSERT INTO notifications
+    Ctrl --> View : Redirect back dengan pesan sukses
+    View --> Seller : Balasan tampil di bawah ulasan pada halaman produk
+else Validasi gagal (teks kosong / tidak berhak)
+    Ctrl --> View : Redirect back withErrors('Teks balasan wajib diisi')
+    View --> Seller : Tampilkan pesan error validasi
+end
+
+@enduml

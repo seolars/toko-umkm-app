@@ -1,0 +1,52 @@
+@startuml TokoKita_Sequence_UC08_Lihat_Detail_Produk_Ulasan_Toko
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-08: Lihat Detail Produk, Ulasan & Profil Toko
+
+actor "Pengunjung\n(Guest / Buyer)" as Guest
+boundary "ProductDetail /\nStoreProfileView" as View
+control "ProductController /\nStorePublicController" as Ctrl
+entity "Product & Review\n(Eloquent)" as ProdModel
+entity "Store\n(Eloquent)" as StoreModel
+database "MySQL" as DB
+
+Guest -> View : Klik kartu produk atau nama toko UMKM
+
+alt Target: Halaman Detail Produk
+    View -> Ctrl : GET /products/{slug}
+    Ctrl -> ProdModel : where('slug', $slug)->where('status', 'active')->with('images', 'variants', 'store')->first()
+    ProdModel -> DB : SELECT product, product_images, product_variants, store
+    DB --> ProdModel : Data produk / null
+
+    alt Produk ditemukan
+        Ctrl -> ProdModel : Ambil ulasan terverifikasi (is_hidden = false) + balasan seller + statistik rating
+        ProdModel -> DB : SELECT product_reviews WHERE product_id = ?
+        DB --> ProdModel : Daftar ulasan
+        Ctrl --> View : Render product-detail.blade.php
+        View --> Guest : Tampilkan galeri foto, varian (harga & stok), deskripsi, & ulasan
+
+        alt Ingin melihat toko penjual
+            Guest -> View : Klik nama toko UMKM
+            View -> Ctrl : GET /stores/{store_slug}
+        else Selesai melihat produk
+            View --> Guest : Tetap di halaman detail produk
+        end
+    else Produk tidak ditemukan
+        Ctrl --> View : Response HTTP 404
+        View --> Guest : Tampilkan halaman 404 / produk tidak tersedia
+    end
+end
+
+opt Membuka Halaman Profil Publik Toko
+    Ctrl -> StoreModel : where('slug', $store_slug)->where('status', 'active')->firstOrFail()
+    StoreModel -> DB : SELECT stores & products WHERE store_id = ? AND status = 'active'
+    DB --> StoreModel : Profil toko & etalase produk aktif
+    Ctrl --> View : Render store-profile.blade.php
+    View --> Guest : Tampilkan info toko, status Buka/Tutup, rating, & katalog produk toko
+end
+
+@enduml

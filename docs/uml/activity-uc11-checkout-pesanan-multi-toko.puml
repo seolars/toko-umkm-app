@@ -1,0 +1,49 @@
+@startuml TokoKita_Activity_UC11_Checkout_Pesanan_Multi_Toko
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-11: Checkout Pesanan Multi-Toko
+
+|Pembeli Umum (Buyer)|
+start
+:Klik "Checkout" dari Keranjang Belanja dengan item terpilih;
+
+|Sistem (Laravel & MySQL)|
+:Memvalidasi item terpilih (tidak kosong, produk & toko Aktif, stok >= qty);
+if (Semua item valid & tersedia?) then (Ya)
+  :Memuat daftar alamat pengiriman pembeli (default alamat utama);
+  :Mengelompokkan ringkasan item & total berat per toko;
+  :Memanggil proses Hitung Ongkir Internal (UC-12) per toko;
+else (Tidak)
+  |Pembeli Umum (Buyer)|
+  :Melihat peringatan item habis/toko tutup & kembali ke keranjang;
+  stop
+endif
+
+|Pembeli Umum (Buyer)|
+:Memilih / mengganti Alamat Pengiriman tujuan;
+:Memilih layanan kurir pengiriman untuk masing-masing toko;
+if (Ingin menggunakan voucher toko?) then (Ya)
+  :Memasukkan / memilih kode voucher pada toko terkait (UC-14);
+else (Tidak)
+endif
+:Memilih metode pembayaran (Transfer Bank Manual / Midtrans Snap);
+:Mengisi catatan opsional untuk penjual lalu klik "Buat Pesanan";
+
+|Sistem (Laravel & MySQL)|
+:Menjalankan Split-Order & Kunci Stok Atomik (UC-13);
+if (Transaksi checkout berhasil?) then (Ya)
+  :Menghapus item yang sudah di-checkout dari cart_items;
+  :Mengirim notifikasi in-app pesanan dibuat ke Pembeli;
+  |Pembeli Umum (Buyer)|
+  :Diarahkan ke halaman Pembayaran Pesanan (UC-15);
+  stop
+else (Tidak)
+  |Pembeli Umum (Buyer)|
+  :Melihat pesan gagal (stok baru saja habis / voucher tidak valid);
+  stop
+endif
+
+@enduml

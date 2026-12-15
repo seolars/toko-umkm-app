@@ -1,0 +1,74 @@
+@startuml TokoKita_Sequence_UC04_Kelola_Multi_Alamat
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-04: Kelola Multi-Alamat Pengiriman
+
+actor "Pembeli Umum\n(Buyer)" as Buyer
+boundary "AddressView\n(Blade)" as View
+control "UserAddressController" as Ctrl
+control "UserAddressPolicy" as Policy
+entity "UserAddress\n(Eloquent Model)" as AddrModel
+database "MySQL" as DB
+
+Buyer -> View : Buka halaman "Daftar Alamat Pengiriman"
+View -> Ctrl : GET /buyer/addresses
+Ctrl -> AddrModel : where('user_id', auth()->id())->get()
+AddrModel -> DB : SELECT * FROM user_addresses WHERE user_id = ?
+DB --> AddrModel : Daftar alamat
+Ctrl --> View : Render daftar alamat
+View --> Buyer : Tampilkan daftar alamat pengiriman
+
+alt Aksi: Tambah / Ubah Alamat
+    Buyer -> View : Isi/edit form alamat & opsi "Jadikan Utama" lalu klik "Simpan"
+    View -> Ctrl : POST /buyer/addresses atau PUT /buyer/addresses/{id}
+    Ctrl -> Ctrl : Validasi field alamat & city_id
+
+    alt Validasi berhasil
+        Ctrl -> DB : DB::beginTransaction()
+        alt Ditandai sebagai Alamat Utama (is_default == true)
+            Ctrl -> AddrModel : where('user_id', auth()->id())->update(['is_default' => false])
+            AddrModel -> DB : UPDATE user_addresses SET is_default = 0
+        else Tidak ditandai utama
+            Ctrl -> Ctrl : Lanjutkan tanpa reset alamat lain
+        end
+        Ctrl -> AddrModel : create(...) atau update(...)
+        AddrModel -> DB : INSERT / UPDATE user_addresses
+        Ctrl -> DB : DB::commit()
+        Ctrl --> View : Redirect ke daftar alamat dengan notifikasi sukses
+        View --> Buyer : Tampilkan daftar alamat terbaru beserta badge "Utama"
+    else Validasi gagal
+        Ctrl --> View : Redirect back withErrors
+        View --> Buyer : Tampilkan pesan kesalahan validasi field
+    end
+
+else Aksi: Set Alamat Utama
+    Buyer -> View : Klik "Jadikan Utama" pada salah satu alamat
+    View -> Ctrl : PATCH /buyer/addresses/{id}/default
+    Ctrl -> Policy : authorize('update', $address)
+    Ctrl -> DB : DB::beginTransaction()
+    Ctrl -> AddrModel : Reset is_default = false lalu set is_default = true pada {id}
+    AddrModel -> DB : UPDATE user_addresses
+    Ctrl -> DB : DB::commit()
+    Ctrl --> View : Redirect back dengan status diperbarui
+    View --> Buyer : Tampilkan status alamat utama terbarui
+
+else Aksi: Hapus Alamat
+    Buyer -> View : Klik "Hapus" & konfirmasi
+    View -> Ctrl : DELETE /buyer/addresses/{id}
+    Ctrl -> Policy : authorize('delete', $address)
+    alt Alamat dipakai pesanan aktif atau merupakan satu-satunya alamat utama
+        Ctrl -> AddrModel : Hapus / alihkan default ke alamat tersisa jika ada
+        AddrModel -> DB : DELETE / UPDATE user_addresses
+    else Alamat biasa
+        Ctrl -> AddrModel : delete()
+        AddrModel -> DB : DELETE FROM user_addresses WHERE id = ?
+    end
+    Ctrl --> View : Redirect back dengan notifikasi sukses
+    View --> Buyer : Tampilkan pesan "Alamat berhasil dihapus"
+end
+
+@enduml

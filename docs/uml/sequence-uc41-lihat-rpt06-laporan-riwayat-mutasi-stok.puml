@@ -1,0 +1,37 @@
+@startuml TokoKita_Sequence_UC41_Lihat_RPT06_Laporan_Riwayat_Mutasi_Stok
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-41: Lihat RPT-06 Laporan Riwayat Mutasi Stok
+
+actor "Pemilik Toko UMKM\n(Seller)" as Seller
+boundary "StockMovementView\n(Blade)" as View
+control "SellerReportController" as Ctrl
+control "ReportService" as Svc
+entity "StockMovement\n(Eloquent Model)" as MoveModel
+database "MySQL" as DB
+
+Seller -> View : Buka RPT-06 & pilih filter (Rentang Tanggal, Produk/Varian, Jenis Mutasi)
+View -> Ctrl : GET /seller/reports/stock-movements?start_date=...&end_date=...&product_id=...&type=...
+Ctrl -> Svc : getStockMovementReport($store, $filters)
+Svc -> MoveModel : Query stock_movements milik store_id with('product', 'variant', 'creator') + paginate()
+MoveModel -> DB : SELECT stock_movements WHERE store_id = ? ... ORDER BY created_at DESC
+DB --> MoveModel : Log mutasi terpaginasi & rekap masuk/keluar/opname
+
+alt Ditemukan data mutasi pada filter
+    Svc --> Ctrl : $summary, $movements (> 0 baris)
+    Ctrl --> View : Render rpt06-stock-movements.blade.php
+    View --> Seller : Tampilkan kartu rekap masuk/keluar & tabel log audit mutasi stok
+    opt Ingin ekspor log mutasi
+        Seller -> View : Klik "Ekspor PDF" atau "Ekspor Excel (.xlsx)" (UC-45)
+    end
+else Data mutasi kosong
+    Svc --> Ctrl : Koleksi kosong
+    Ctrl --> View : Render tampilan empty state
+    View --> Seller : Tampilkan pesan "Belum ada riwayat mutasi stok pada periode/filter ini"
+end
+
+@enduml

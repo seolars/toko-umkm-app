@@ -1,0 +1,37 @@
+@startuml TokoKita_Activity_UC19_Konfirmasi_Pesanan_Diterima
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-19: Konfirmasi Pesanan Diterima (Selesai)
+
+|Pembeli Umum (Buyer)|
+start
+:Membuka detail pesanan yang berstatus "Dikirim";
+:Klik tombol "Pesanan Diterima" & mengonfirmasi pada dialog;
+
+|Sistem (Laravel & MySQL)|
+:Verifikasi Policy kepemilikan & cek status pesanan == shipped;
+
+if (Status valid == shipped & tidak ada komplain aktif?) then (Ya)
+  :Mulai DB::transaction;
+  :Update orders (status = completed, completed_at = now);
+  :Catat histori status di order_status_histories;
+  :Hitung pendapatan kotor toko = (subtotal - discount + shipping_cost);
+  :Hitung potongan komisi platform = subtotal * platform_fee_percent;
+  :Hitung pendapatan bersih toko = pendapatan kotor - komisi platform;
+  :Kreditkan pendapatan bersih ke Store Wallet (stores.wallet_balance) &\ncatat mutasi pada tabel wallet_transactions (type = order_earning);
+  :Update total_sold pada products terkait;
+  :Commit transaksi;
+  :Kirim notifikasi in-app ke Pemilik Toko bahwa pesanan selesai & dana masuk wallet;
+  |Pembeli Umum (Buyer)|
+  :Melihat status "Selesai" & opsi tombol "Beri Ulasan Produk" (UC-22);
+  stop
+else (Tidak)
+  |Pembeli Umum (Buyer)|
+  :Melihat pesan tidak dapat menyelesaikan pesanan (masih ada komplain terbuka / status tidak valid);
+  stop
+endif
+
+@enduml

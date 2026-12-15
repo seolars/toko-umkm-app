@@ -1,0 +1,37 @@
+@startuml TokoKita_Activity_UC06_Jelajahi_Beranda_Kategori
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-06: Jelajahi Beranda & Kategori
+
+|Pengunjung (Guest / Buyer)|
+start
+:Mengakses halaman Beranda TokoKita (/);
+
+|Sistem (Laravel & MySQL)|
+:Mengambil banner promosi aktif (urut prioritas);
+:Mengambil daftar kategori induk & subkategori aktif;
+:Query produk terlaris (berdasarkan jumlah terjual), produk terbaru, & toko UMKM aktif;
+:Menggunakan eager loading (images, store, category) untuk cegah N+1 query;
+
+|Pengunjung (Guest / Buyer)|
+:Melihat halaman beranda lengkap dengan banner, kategori, produk unggulan, & rekomendasi toko;
+
+if (Aksi selanjutnya?) then (Klik Banner Promo)
+  :Diarahkan ke halaman target promosi / daftar produk terkait;
+  stop
+elseif (Pilih Kategori / Subkategori) then (Pilih Kategori)
+  |Sistem (Laravel & MySQL)|
+  :Memfilter produk aktif berdasarkan category_id (termasuk anak subkategori);
+  :Menampilkan daftar produk terpaginasi;
+  |Pengunjung (Guest / Buyer)|
+  :Melihat katalog produk pada kategori yang dipilih;
+  stop
+else (Klik Produk / Toko)
+  :Lanjut ke Detail Produk / Profil Toko (UC-08);
+  stop
+endif
+
+@enduml

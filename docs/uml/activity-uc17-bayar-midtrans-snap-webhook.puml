@@ -1,0 +1,50 @@
+@startuml TokoKita_Activity_UC17_Bayar_Midtrans_Snap_Webhook
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-17: Bayar Otomatis via Midtrans Snap & Webhook
+
+|Pembeli Umum (Buyer)|
+start
+:Klik "Bayar Sekarang" pada metode Midtrans Snap;
+
+|Sistem (Laravel & MySQL)|
+:Mengirim request transaksi ke Midtrans Snap API\n(order_id = payment_code, gross_amount, customer_details);
+
+|Midtrans Sandbox (Payment Gateway)|
+:Membuat transaksi & mengembalikan Snap Token;
+
+|Sistem (Laravel & MySQL)|
+:Simpan snap_token ke tabel payments & kirim ke tampilan frontend;
+
+|Pembeli Umum (Buyer)|
+:Memilih kanal pembayaran di popup Midtrans Snap (VA / QRIS / E-Wallet) & menyelesaikan pembayaran;
+
+|Midtrans Sandbox (Payment Gateway)|
+:Memproses simulasi/transaksi pembayaran;
+:Mengirim HTTP POST Callback / Webhook notifikasi status ke endpoint Laravel;
+
+|Sistem (Laravel & MySQL)|
+:Memverifikasi signature_key SHA-512 dari Midtrans menggunakan Server Key;
+
+if (Signature valid?) then (Ya)
+  if (transaction_status == settlement / capture?) then (Lunas)
+    :DB::transaction -> Update payments (status = paid, paid_at = now);
+    :Update seluruh orders terkait menjadi status = paid (Pesanan Baru);
+    :Kirim notifikasi in-app ke masing-masing Pemilik Toko & Pembeli;
+  elseif (transaction_status == expire / cancel / deny?) then (Gagal / Kadaluarsa)
+    :DB::transaction -> Update payments (status = expired/failed);
+    :Batalkan orders terkait & jalankan Auto-Restock ke products/variants + stock_movements;
+  else (Pending)
+    :Pertahankan status pending_payment;
+  endif
+  :Mengembalikan HTTP 200 OK ke Midtrans;
+  stop
+else (Tidak)
+  :Tolak webhook (HTTP 403 Invalid Signature) & catat warning log;
+  stop
+endif
+
+@enduml

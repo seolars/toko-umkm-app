@@ -1,0 +1,57 @@
+@startuml TokoKita_Activity_UC46_Verifikasi_Moderasi_Toko_UMKM
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-46: Verifikasi & Moderasi Toko UMKM
+
+|Admin Platform (Super Admin)|
+start
+:Membuka menu "Manajemen Toko UMKM" pada Admin Panel;
+
+|Sistem (Laravel & MySQL)|
+:Menampilkan daftar toko UMKM dengan filter status (Pending, Aktif, Ditolak, Suspended);
+
+|Admin Platform (Super Admin)|
+:Memilih toko untuk meninjau profil usaha, alamat, rekening bank, & dokumen identitas/NIB;
+
+if (Status toko saat ini == Pending?) then (Verifikasi Toko Baru)
+  if (Data & dokumen toko valid dan lengkap?) then (Setujui / Approve)
+    :Klik "Setujui Aktivasi Toko";
+    |Sistem (Laravel & MySQL)|
+    :DB::transaction -> Update stores (status = active, verified_at = now);
+    :Upgrade/aktifkan kapabilitas Seller pada akun pemilik toko;
+    :Catat aktivitas ke audit_logs;
+    :Kirim notifikasi in-app ke pemilik UMKM bahwa toko telah aktif;
+    |Admin Platform (Super Admin)|
+    :Status toko berubah menjadi "Aktif";
+    stop
+  else (Tolak / Reject)
+    :Mengisi alasan penolakan lalu klik "Tolak Pengajuan";
+    |Sistem (Laravel & MySQL)|
+    :DB::transaction -> Update stores (status = rejected, rejection_reason);
+    :Catat ke audit_logs & kirim notifikasi alasan penolakan ke pemilik UMKM;
+    |Admin Platform (Super Admin)|
+    :Status toko berubah menjadi "Ditolak";
+    stop
+  endif
+
+else (Moderasi Toko Aktif / Suspended)
+  if (Aksi moderasi?) then (Tangguhkan / Suspend Toko)
+    :Mengisi alasan pelanggaran & klik "Suspend Toko";
+    |Sistem (Laravel & MySQL)|
+    :DB::transaction -> Update stores (status = suspended, suspension_reason);
+    :Sembunyikan sementara seluruh produk toko dari etalase publik;
+    :Catat ke audit_logs & kirim notifikasi ke pemilik toko;
+    stop
+  else (Aktifkan Kembali)
+    :Klik "Aktifkan Kembali Toko";
+    |Sistem (Laravel & MySQL)|
+    :DB::transaction -> Update stores (status = active);
+    :Catat ke audit_logs & kirim notifikasi ke pemilik toko;
+    stop
+  endif
+endif
+
+@enduml

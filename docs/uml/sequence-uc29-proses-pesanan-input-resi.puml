@@ -1,0 +1,71 @@
+@startuml TokoKita_Sequence_UC29_Proses_Pesanan_Input_Resi
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-29: Proses Pesanan Masuk & Input Kurir / No. Resi
+
+actor "Pemilik Toko UMKM\n(Seller)" as Seller
+boundary "SellerOrderView\n(Blade)" as View
+control "SellerOrderController" as Ctrl
+control "StorePolicy &\nStockService" as Svc
+entity "Order &\nOrderStatusHistory" as OrderModel
+database "MySQL" as DB
+
+Seller -> View : Buka menu "Kelola Pesanan" & pilih detail pesanan
+View -> Ctrl : GET /seller/orders/{order}
+Ctrl -> Svc : authorize('manage', $order)
+Ctrl -> OrderModel : load('items', 'user', 'histories')
+OrderModel -> DB : SELECT orders, order_items, order_status_histories
+DB --> OrderModel : Detail pesanan
+Ctrl --> View : Render detail pesanan
+View --> Seller : Tampilkan detail pesanan & tombol aksi sesuai status
+
+alt Status == paid (Pesanan Baru)
+    alt Seller klik "Terima & Proses Pesanan"
+        Seller -> View : Klik "Proses Pesanan"
+        View -> Ctrl : PATCH /seller/orders/{order}/process
+        Ctrl -> DB : DB::beginTransaction()
+        Ctrl -> OrderModel : Update status='processing' & INSERT order_status_histories
+        OrderModel -> DB : UPDATE orders & INSERT histories
+        Ctrl -> OrderModel : Kirim DatabaseNotification ke Pembeli
+        Ctrl -> DB : DB::commit()
+        Ctrl --> View : Redirect back dengan status "Diproses"
+        View --> Seller : Tampilkan status Diproses (opsi Cetak Invoice/Packing Slip UC-30)
+    else Seller klik "Tolak Pesanan"
+        Seller -> View : Isi alasan penolakan & klik "Tolak Pesanan"
+        View -> Ctrl : PATCH /seller/orders/{order}/reject (reason)
+        Ctrl -> DB : DB::beginTransaction()
+        Ctrl -> OrderModel : Update status='cancelled', refund_status='pending_refund'
+        Ctrl -> Svc : restockOrderItems($order, type='seller_reject_restock') (UC-27)
+        Svc -> DB : UPDATE products/variants & INSERT stock_movements
+        Ctrl -> OrderModel : Kirim DatabaseNotification ke Pembeli & Admin (untuk refund)
+        Ctrl -> DB : DB::commit()
+        Ctrl --> View : Redirect back dengan status "Dibatalkan"
+        View --> Seller : Pesanan dibatalkan & stok otomatis dikembalikan
+    end
+
+else Status == processing (Dikemas) - Input Resi
+    Seller -> View : Isi/konfirmasi Nama Kurir & Nomor Resi lalu klik "Kirim Pesanan"
+    View -> Ctrl : PATCH /seller/orders/{order}/ship (courier_name, tracking_number)
+    Ctrl -> Ctrl : Validasi tracking_number tidak kosong & authorize('manage', $order)
+    alt Validasi resi lolos
+        Ctrl -> DB : DB::beginTransaction()
+        Ctrl -> OrderModel : Update status='shipped', courier_name, tracking_number, shipped_at=now
+        OrderModel -> DB : UPDATE orders & INSERT order_status_histories
+        Ctrl -> OrderModel : Kirim DatabaseNotification + nomor resi ke Pembeli
+        Ctrl -> DB : DB::commit()
+        Ctrl --> View : Redirect back dengan status "Dikirim"
+        View --> Seller : Status pesanan berubah menjadi "Dikirim"
+    else Nomor resi kosong / tidak valid
+        Ctrl --> View : Redirect back withErrors('Nomor resi wajib diisi')
+        View --> Seller : Tampilkan pesan error validasi resi
+    end
+
+else Status Lainnya
+    View --> Seller : Tampilkan detail riwayat pesanan (read-only)
+end
+
+@enduml

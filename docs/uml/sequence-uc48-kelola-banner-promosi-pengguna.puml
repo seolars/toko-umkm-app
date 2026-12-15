@@ -1,0 +1,62 @@
+@startuml TokoKita_Sequence_UC48_Kelola_Banner_Promosi_Pengguna
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-48: Kelola Banner Promosi & Pengguna
+
+actor "Admin Platform\n(Super Admin)" as Admin
+boundary "AdminBanner /\nUserView (Blade)" as View
+control "AdminBannerController &\nAdminUserController" as Ctrl
+control "Storage &\nAuditLogService" as Svc
+entity "Banner &\nUser" as Model
+database "MySQL" as DB
+
+Admin -> View : Buka menu Administrasi Platform
+
+alt Submenu: Manajemen Banner Promosi
+    Admin -> View : Tambah/ubah banner (Judul, Gambar, URL Target, Urutan, Status Aktif)
+    View -> Ctrl : POST / PUT /admin/banners
+    Ctrl -> Ctrl : Validasi ukuran/rasio gambar (maks. 2 MB) & input teks
+
+    alt Validasi lolos
+        Ctrl -> Svc : Storage::store('banners', hashedName)
+        Ctrl -> Model : Simpan/update tabel banners
+        Model -> DB : INSERT / UPDATE banners
+        Ctrl --> View : Redirect back dengan pesan sukses
+        View --> Admin : Banner tampil di slider Beranda sesuai urutan
+    else Validasi gagal
+        Ctrl --> View : Redirect back withErrors
+        View --> Admin : Tampilkan pesan error validasi banner
+    end
+
+else Submenu: Manajemen Pengguna
+    Admin -> View : Buka "Manajemen Pengguna" & cari/filter user (Buyer/Seller)
+    View -> Ctrl : GET /admin/users?q=...&role=...
+    Ctrl -> Model : Query users dengan withCount('orders') + paginate()
+    Model -> DB : SELECT users ...
+    DB --> Model : Daftar pengguna
+    Ctrl --> View : Render daftar user
+    View --> Admin : Tampilkan daftar user beserta jumlah transaksi & status
+
+    Admin -> View : Pilih user & klik Aktifkan / Nonaktifkan Akun
+    View -> Ctrl : PATCH /admin/users/{user}/toggle-active
+
+    alt Target user adalah Admin yang sedang login
+        Ctrl --> View : Redirect back withError('Tidak dapat menonaktifkan akun sendiri')
+        View --> Admin : Tampilkan peringatan keamanan
+    else Target user adalah akun lain
+        Ctrl -> DB : DB::beginTransaction()
+        Ctrl -> Model : Update users.is_active
+        Model -> DB : UPDATE users SET is_active = ?
+        Ctrl -> Svc : AuditLogService::log('user.status_toggled', $user)
+        Svc -> DB : INSERT INTO audit_logs
+        Ctrl -> DB : DB::commit()
+        Ctrl --> View : Redirect back dengan pesan sukses
+        View --> Admin : Status akun pengguna berhasil diperbarui
+    end
+end
+
+@enduml

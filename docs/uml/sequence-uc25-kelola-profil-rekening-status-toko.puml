@@ -1,0 +1,62 @@
+@startuml TokoKita_Sequence_UC25_Kelola_Profil_Rekening_Status_Toko
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-25: Kelola Profil, Rekening & Status Buka/Tutup Toko
+
+actor "Pemilik Toko UMKM\n(Seller)" as Seller
+boundary "StoreSettingsView\n(Blade)" as View
+control "SellerSettingController" as Ctrl
+control "StorePolicy" as Policy
+entity "Store &\nAuditLog" as StoreModel
+database "MySQL" as DB
+
+Seller -> View : Buka menu "Pengaturan Toko"
+View -> Ctrl : GET /seller/settings
+Ctrl -> Policy : authorize('manage', $store)
+Ctrl -> StoreModel : Ambil data profil toko, lokasi asal, rekening bank, & is_open
+StoreModel -> DB : SELECT * FROM stores WHERE user_id = ?
+DB --> StoreModel : Data $store
+Ctrl --> View : Render store-settings.blade.php
+View --> Seller : Tampilkan tab Profil, Status Operasional, & Rekening Bank
+
+alt Bagian: Profil & Jam Operasional
+    Seller -> View : Ubah deskripsi, kota asal, logo/banner, jam operasional & klik "Simpan"
+    View -> Ctrl : PUT /seller/settings/profile
+    Ctrl -> Ctrl : Validasi input & gambar
+    Ctrl -> StoreModel : update(...)
+    StoreModel -> DB : UPDATE stores SET ...
+    Ctrl --> View : Redirect back dengan pesan sukses
+    View --> Seller : Tampilkan konfirmasi profil toko diperbarui
+
+else Bagian: Toggle Buka / Tutup Toko
+    Seller -> View : Ubah saklar status operasional (Buka <-> Tutup Sementara)
+    View -> Ctrl : PATCH /seller/settings/toggle-open
+    Ctrl -> StoreModel : update(['is_open' => !$store->is_open])
+    StoreModel -> DB : UPDATE stores SET is_open = ?
+    alt is_open == false (Tutup)
+        Ctrl --> View : Status toko = Tutup (tombol Add to Cart publik dinonaktifkan)
+    else is_open == true (Buka)
+        Ctrl --> View : Status toko = Buka (pemesanan publik aktif kembali)
+    end
+    View --> Seller : Tampilkan status operasional toko terbaru
+
+else Bagian: Ubah Rekening Pencairan
+    Seller -> View : Ubah Nama Bank, No. Rekening, Pemilik, & isi Password Konfirmasi
+    View -> Ctrl : PUT /seller/settings/bank
+    Ctrl -> Ctrl : Verifikasi Hash::check($request->password, auth()->user()->password) & validasi rekening
+    alt Password benar & input valid
+        Ctrl -> StoreModel : Update bank_name, bank_account_number, bank_account_holder
+        StoreModel -> DB : UPDATE stores & INSERT INTO audit_logs
+        Ctrl --> View : Redirect back dengan konfirmasi sukses
+        View --> Seller : Tampilkan konfirmasi rekening berhasil diperbarui
+    else Password konfirmasi salah
+        Ctrl --> View : Redirect back withErrors('Password konfirmasi tidak sesuai')
+        View --> Seller : Tampilkan pesan error password salah
+    end
+end
+
+@enduml

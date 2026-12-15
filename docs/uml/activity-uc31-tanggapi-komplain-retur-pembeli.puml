@@ -1,0 +1,38 @@
+@startuml TokoKita_Activity_UC31_Tanggapi_Komplain_Retur_Pembeli
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-31: Tanggapi Komplain / Retur Pembeli
+
+|Pemilik Toko UMKM (Seller)|
+start
+:Menerima notifikasi komplain baru & membuka menu "Komplain Pesanan";
+
+|Sistem (Laravel & MySQL)|
+:Memuat detail komplain (alasan, foto bukti pembeli, nominal item) & riwayat pesan komplain;
+
+|Pemilik Toko UMKM (Seller)|
+:Meninjau bukti foto & keluhan pembeli;
+:Menulis tanggapan dan memilih respon solusi;
+
+if (Respon Pemilik Toko?) then (Setujui Refund / Solusi Pembeli)
+  :Klik "Setujui Solusi & Teruskan ke Admin";
+  |Sistem (Laravel & MySQL)|
+  :Update complaints (status = seller_agreed, seller_response);
+  :Catat pesan tanggapan di complaint_messages;
+  :Kirim notifikasi ke Pembeli & Admin Platform untuk finalisasi refund/penyelesaian (UC-52);
+  stop
+else (Tolak Klaim / Minta Mediasi Admin)
+  :Mengisi argumen/bukti pengiriman toko lalu klik "Kirim Tanggapan / Minta Mediasi";
+  |Sistem (Laravel & MySQL)|
+  :Update complaints (status = escalated_to_admin, seller_response);
+  :Catat pesan tanggapan di complaint_messages;
+  :Kirim notifikasi ke Admin Platform untuk mediasi sengketa (UC-52);
+  |Pemilik Toko UMKM (Seller)|
+  :Menunggu keputusan mediasi dari Admin Platform;
+  stop
+endif
+
+@enduml

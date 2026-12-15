@@ -1,0 +1,49 @@
+@startuml TokoKita_Activity_UC35_Pantau_Wallet_Ajukan_Payout
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-35: Pantau Store Wallet Ledger & Ajukan Pencairan Dana (Payout)
+
+|Pemilik Toko UMKM (Seller)|
+start
+:Membuka menu "Saldo Toko & Pencairan Dana (Wallet)" di Dashboard Seller;
+
+|Sistem (Laravel & MySQL)|
+:Menghitung Saldo Tertahan (Escrow dari order Paid/Processing/Shipped);
+:Mengambil Saldo Tersedia (stores.wallet_balance) & riwayat mutasi (wallet_transactions);
+:Mengambil data rekening bank terdaftar & riwayat pengajuan payout (payout_requests);
+
+|Pemilik Toko UMKM (Seller)|
+:Melihat rincian saldo tertahan, saldo tersedia, & riwayat mutasi dana;
+
+if (Ingin mengajukan pencairan dana?) then (Ya)
+  :Klik "Ajukan Pencairan Dana";
+  :Memasukkan nominal penarikan & catatan opsional lalu klik "Kirim Pengajuan";
+
+  |Sistem (Laravel & MySQL)|
+  :DB::transaction -> Kunci baris toko dengan lockForUpdate();
+  :Validasi rekening bank terisi, nominal >= batas minimum penarikan, dan nominal <= wallet_balance;
+
+  if (Saldo mencukupi & syarat terpenuhi?) then (Ya)
+    :Kurangi stores.wallet_balance sebesar nominal penarikan (tahan dana agar tidak double-withdraw);
+    :Simpan record pengajuan baru ke tabel payout_requests (status = pending);
+    :Catat mutasi debit sementara pada wallet_transactions (type = payout_hold);
+    :Kirim notifikasi in-app ke Admin Platform untuk diproses (UC-51);
+    :Commit transaksi;
+    |Pemilik Toko UMKM (Seller)|
+    :Melihat status pengajuan pencairan "Menunggu Proses Admin";
+    stop
+  else (Tidak)
+    |Sistem (Laravel & MySQL)|
+    :Rollback transaksi;
+    |Pemilik Toko UMKM (Seller)|
+    :Melihat pesan error saldo tidak mencukupi / nominal di bawah batas minimum;
+    stop
+  endif
+else (Tidak)
+  stop
+endif
+
+@enduml

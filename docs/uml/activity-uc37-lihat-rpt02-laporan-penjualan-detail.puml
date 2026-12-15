@@ -1,0 +1,35 @@
+@startuml TokoKita_Activity_UC37_Lihat_RPT02_Laporan_Penjualan_Detail
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-37: Lihat RPT-02 Laporan Penjualan Detail
+
+|Pemilik Toko UMKM (Seller)|
+start
+:Membuka menu Laporan -> "RPT-02 Laporan Penjualan Detail";
+:Menentukan filter (Rentang Tanggal, Status Pesanan, Metode Pembayaran);
+:Klik "Tampilkan Laporan";
+
+|Sistem (Laravel & MySQL)|
+:Validasi parameter filter tanggal (end_date >= start_date);
+if (Filter valid?) then (Ya)
+  :Query tabel orders & payments milik store_id dengan eager loading user & items;
+  :Hitung ringkasan agregat (Total Transaksi, Total Subtotal, Total Diskon Voucher, Total Ongkir, Total Penjualan Bersih);
+  :Agregasi nilai penjualan harian/mingguan untuk Bar Chart Chart.js;
+  :Paginasi daftar transaksi penjualan;
+  |Pemilik Toko UMKM (Seller)|
+  :Melihat Bar Chart tren penjualan & tabel detail transaksi per invoice;
+  if (Ingin mengunduh laporan?) then (Ya)
+    :Memilih "Ekspor PDF" atau "Ekspor Excel (.xlsx)" (UC-45);
+  else (Tidak)
+  endif
+  stop
+else (Tidak)
+  |Pemilik Toko UMKM (Seller)|
+  :Melihat pesan error rentang tanggal tidak valid;
+  stop
+endif
+
+@enduml

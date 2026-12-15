@@ -1,0 +1,34 @@
+@startuml TokoKita_Activity_UC36_Lihat_RPT01_Ringkasan_Eksekutif_KPI
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-36: Lihat RPT-01 Ringkasan Eksekutif & KPI
+
+|Pemilik Toko UMKM (Seller)|
+start
+:Membuka Dashboard Utama / RPT-01 Ringkasan Eksekutif Toko;
+:Memilih filter periode\n(Hari Ini, 7 Hari Terakhir, 30 Hari, Bulan Ini, Tahun Ini, atau Rentang Kustom);
+
+|Sistem (Laravel & MySQL)|
+:Verifikasi StorePolicy & validasi rentang tanggal;
+:Query pesanan toko berstatus Selesai pada periode terpilih & periode pembanding sebelumnya;
+:Hitung metrik KPI:\n- Omzet Kotor & Penjualan Bersih\n- Jumlah Pesanan Selesai & Total Item Terjual\n- Average Order Value (AOV) & Persentase Pertumbuhan (MoM/WoW)\n- Saldo Wallet Tersedia;
+:Siapkan dataset deret waktu (time-series) pendapatan harian/bulanan untuk Chart.js;
+
+if (Terdapat transaksi pada periode terpilih?) then (Ya)
+  |Pemilik Toko UMKM (Seller)|
+  :Melihat KPI Cards beserta indikator naik/turun & grafik Line/Area Chart tren pendapatan;
+  if (Ingin mencetak Ringkasan Eksekutif?) then (Ya)
+    :Klik "Ekspor PDF" untuk mengunduh ringkasan eksekutif (UC-45);
+  else (Tidak)
+  endif
+  stop
+else (Tidak)
+  |Pemilik Toko UMKM (Seller)|
+  :Melihat KPI bernilai 0 & grafik kosong dengan keterangan belum ada transaksi pada periode ini;
+  stop
+endif
+
+@enduml

@@ -1,0 +1,28 @@
+@startuml TokoKita_Activity_UC55_Lihat_RPT11_Laporan_Performa_Toko_UMKM
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-55: Lihat RPT-11 Laporan Performa & Peringkat Toko UMKM
+
+|Admin Platform (Super Admin)|
+start
+:Membuka menu Laporan Admin -> "RPT-11 Performa & Peringkat Toko UMKM";
+:Memilih filter (Rentang Tanggal, Kategori Utama Usaha, Status Toko);
+
+|Sistem (Laravel & MySQL)|
+:Validasi filter & otorisasi Super Admin;
+:Query tabel stores dengan agregasi relasi products (jumlah aktif), orders (jumlah selesai, total omzet, total komisi platform), & complaints/cancelled;
+:Urutkan toko berdasarkan Total Omzet tertinggi untuk menghasilkan peringkat UMKM;
+:Ambil 10 toko teratas untuk Horizontal Bar Chart Chart.js;
+
+|Admin Platform (Super Admin)|
+:Melihat Horizontal Bar Chart Top 10 Toko UMKM & tabel lengkap peringkat performa toko (Omzet, Komisi, Rating, Tingkat Batal/Komplain);
+if (Ingin mengunduh laporan?) then (Ya)
+  :Klik "Ekspor PDF" atau "Ekspor Excel (.xlsx)" (UC-57);
+else (Tidak)
+endif
+stop
+
+@enduml

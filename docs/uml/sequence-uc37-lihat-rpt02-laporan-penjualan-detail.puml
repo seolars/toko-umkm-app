@@ -1,0 +1,40 @@
+@startuml TokoKita_Sequence_UC37_Lihat_RPT02_Laporan_Penjualan_Detail
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-37: Lihat RPT-02 Laporan Penjualan Detail
+
+actor "Pemilik Toko UMKM\n(Seller)" as Seller
+boundary "SalesReportView\n(Blade & Chart.js)" as View
+control "SellerReportController" as Ctrl
+control "ReportService" as Svc
+entity "Order & Payment\n(Eloquent)" as OrderModel
+database "MySQL" as DB
+
+Seller -> View : Buka RPT-02, tentukan filter (tanggal, status, metode bayar), & klik "Tampilkan"
+View -> Ctrl : GET /seller/reports/sales?start_date=...&end_date=...&status=...&payment_method=...
+Ctrl -> Ctrl : Validasi parameter filter tanggal (end_date >= start_date)
+
+alt Filter tanggal valid
+    Ctrl -> Svc : getSalesReport($store, $filters)
+    Svc -> OrderModel : Query orders & payments milik store_id with('user', 'items')
+    OrderModel -> DB : SELECT orders JOIN payments, users ... LIMIT/OFFSET
+    DB --> OrderModel : Koleksi transaksi terpaginasi
+    Svc -> OrderModel : Hitung agregat total transaksi, subtotal, diskon, ongkir, penjualan bersih, & seri Bar Chart
+    OrderModel -> DB : SELECT COUNT(*), SUM(...) GROUP BY DATE(created_at)
+    DB --> OrderModel : Data agregat & grafik
+    Svc --> Ctrl : $summary, $chartData, $orders
+    Ctrl --> View : Render rpt02-sales.blade.php
+    View --> Seller : Tampilkan Bar Chart tren penjualan & tabel detail per invoice
+    opt Ingin mengunduh laporan
+        Seller -> View : Klik "Ekspor PDF" atau "Ekspor Excel (.xlsx)" (UC-45)
+    end
+else Filter tanggal tidak valid
+    Ctrl --> View : Redirect back withErrors('Rentang tanggal tidak valid')
+    View --> Seller : Tampilkan pesan error rentang tanggal
+end
+
+@enduml

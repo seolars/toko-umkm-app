@@ -1,0 +1,30 @@
+@startuml TokoKita_Activity_UC40_Lihat_RPT05_Laporan_Posisi_Valuasi_Stok
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-40: Lihat RPT-05 Laporan Posisi & Valuasi Inventaris Stok
+
+|Pemilik Toko UMKM (Seller)|
+start
+:Membuka menu Laporan -> "RPT-05 Posisi & Valuasi Stok";
+:Memilih filter (Kategori Produk, Status Stok: Semua / Aman / Menipis / Habis);
+
+|Sistem (Laravel & MySQL)|
+:Verifikasi StorePolicy;
+:Query seluruh produk aktif & variannya milik toko beserta stok saat ini, min_stock_threshold, HPP, & harga jual;
+:Klasifikasikan setiap item menjadi status Aman, Menipis (<= threshold), atau Habis (== 0);
+:Hitung valuasi per item & total keseluruhan:\n- Total Nilai Modal Stok = sum(stock * cost_price)\n- Total Potensi Nilai Jual = sum(stock * sell_price);
+:Siapkan data proporsi status stok (Aman / Menipis / Habis) untuk Doughnut Chart;
+
+|Pemilik Toko UMKM (Seller)|
+:Melihat ringkasan total unit stok, total valuasi modal & jual, serta Doughnut Chart status stok;
+:Melihat tabel inventaris dengan badge warna status stok;
+if (Ingin ekspor data valuasi stok?) then (Ya)
+  :Klik "Ekspor PDF" atau "Ekspor Excel (.xlsx)" (UC-45);
+else (Tidak)
+endif
+stop
+
+@enduml

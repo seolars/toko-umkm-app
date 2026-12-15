@@ -1,0 +1,29 @@
+@startuml TokoKita_Activity_UC43_Lihat_RPT08_Laporan_Pelanggan_Retensi
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-43: Lihat RPT-08 Laporan Pelanggan & Retensi Pembeli
+
+|Pemilik Toko UMKM (Seller)|
+start
+:Membuka menu Laporan -> "RPT-08 Pelanggan & Retensi Pembeli";
+:Memilih filter (Rentang Tanggal, Tipe Pelanggan: Semua / Repeat Buyer);
+
+|Sistem (Laravel & MySQL)|
+:Validasi filter & verifikasi StorePolicy;
+:Query agregasi tabel orders (status == completed) dikelompokkan berdasarkan user_id pembeli;
+:Hitung per pembeli: Frekuensi Order Selesai, Total Unit Dibeli, Total Nilai Belanja (Total Spend), Rata-rata Belanja, & Tanggal Order Terakhir;
+:Klasifikasikan setiap pembeli menjadi "Pembeli Baru" (order = 1) atau "Repeat Buyer" (order > 1);
+:Hitung rasio New vs Repeat Buyer untuk Doughnut Chart & urutkan pelanggan nilai belanja tertinggi;
+
+|Pemilik Toko UMKM (Seller)|
+:Melihat Doughnut Chart rasio Pembeli Baru vs Repeat Buyer & tabel peringkat pelanggan loyal toko;
+if (Ingin ekspor daftar pelanggan?) then (Ya)
+  :Klik "Ekspor PDF" atau "Ekspor Excel (.xlsx)" (UC-45);
+else (Tidak)
+endif
+stop
+
+@enduml

@@ -1,0 +1,79 @@
+@startuml TokoKita_Sequence_UC46_Verifikasi_Moderasi_Toko_UMKM
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-46: Verifikasi & Moderasi Toko UMKM
+
+actor "Admin Platform\n(Super Admin)" as Admin
+boundary "AdminStoreView\n(Blade)" as View
+control "AdminStoreController" as Ctrl
+control "AuditLogService" as Audit
+entity "Store, User &\nProduct" as StoreModel
+database "MySQL" as DB
+
+Admin -> View : Buka "Manajemen Toko UMKM" & pilih toko untuk ditinjau
+View -> Ctrl : GET /admin/stores/{store}
+Ctrl -> StoreModel : load('owner')
+StoreModel -> DB : SELECT stores, users WHERE id = ?
+DB --> StoreModel : Profil usaha, alamat, rekening, & dokumen identitas
+Ctrl --> View : Render detail verifikasi toko
+View --> Admin : Tampilkan detail pengajuan / toko
+
+alt Status toko == pending (Verifikasi Toko Baru)
+    alt Data & dokumen valid (Approve)
+        Admin -> View : Klik "Setujui Aktivasi Toko"
+        View -> Ctrl : PATCH /admin/stores/{store}/approve
+        Ctrl -> DB : DB::beginTransaction()
+        Ctrl -> StoreModel : Update stores (status='active', verified_at=now) & upgrade role user = 'seller'
+        StoreModel -> DB : UPDATE stores & users
+        Ctrl -> Audit : log('store.approved', $store)
+        Audit -> DB : INSERT INTO audit_logs
+        Ctrl -> StoreModel : Kirim DatabaseNotification toko aktif ke pemilik UMKM
+        Ctrl -> DB : DB::commit()
+        Ctrl --> View : Redirect back dengan status "Aktif"
+        View --> Admin : Status toko berubah menjadi "Aktif"
+    else Data/dokumen tidak lengkap (Reject)
+        Admin -> View : Isi alasan penolakan & klik "Tolak Pengajuan"
+        View -> Ctrl : PATCH /admin/stores/{store}/reject (rejection_reason)
+        Ctrl -> DB : DB::beginTransaction()
+        Ctrl -> StoreModel : Update stores (status='rejected', rejection_reason)
+        StoreModel -> DB : UPDATE stores
+        Ctrl -> Audit : log('store.rejected', $store)
+        Audit -> DB : INSERT INTO audit_logs
+        Ctrl -> StoreModel : Kirim DatabaseNotification alasan penolakan ke pemilik UMKM
+        Ctrl -> DB : DB::commit()
+        Ctrl --> View : Redirect back dengan status "Ditolak"
+        View --> Admin : Status toko berubah menjadi "Ditolak"
+    end
+
+else Moderasi Toko Aktif / Suspended
+    alt Tangguhkan / Suspend Toko
+        Admin -> View : Isi alasan pelanggaran & klik "Suspend Toko"
+        View -> Ctrl : PATCH /admin/stores/{store}/suspend (suspension_reason)
+        Ctrl -> DB : DB::beginTransaction()
+        Ctrl -> StoreModel : Update stores (status='suspended', suspension_reason)
+        Ctrl -> StoreModel : Sembunyikan produk toko dari etalase publik
+        StoreModel -> DB : UPDATE stores & products
+        Ctrl -> Audit : log('store.suspended', $store)
+        Audit -> DB : INSERT INTO audit_logs
+        Ctrl -> StoreModel : Kirim DatabaseNotification ke pemilik toko
+        Ctrl -> DB : DB::commit()
+        Ctrl --> View : Redirect back dengan status "Suspended"
+    else Aktifkan Kembali Toko
+        Admin -> View : Klik "Aktifkan Kembali Toko"
+        View -> Ctrl : PATCH /admin/stores/{store}/activate
+        Ctrl -> DB : DB::beginTransaction()
+        Ctrl -> StoreModel : Update stores (status='active')
+        StoreModel -> DB : UPDATE stores
+        Ctrl -> Audit : log('store.activated', $store)
+        Audit -> DB : INSERT INTO audit_logs
+        Ctrl -> StoreModel : Kirim DatabaseNotification ke pemilik toko
+        Ctrl -> DB : DB::commit()
+        Ctrl --> View : Redirect back dengan status "Aktif"
+    end
+end
+
+@enduml

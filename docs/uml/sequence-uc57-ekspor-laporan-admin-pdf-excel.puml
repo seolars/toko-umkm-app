@@ -1,0 +1,40 @@
+@startuml TokoKita_Sequence_UC57_Ekspor_Laporan_Admin_PDF_Excel
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-57: Ekspor Laporan Admin ke PDF / Excel
+
+actor "Admin Platform\n(Super Admin)" as Admin
+boundary "AdminReportView\n(Blade)" as View
+control "AdminReportExportController" as Ctrl
+control "AdminReportService" as Svc
+boundary "DomPDF /\nLaravel Excel" as Exporter
+database "MySQL" as DB
+
+Admin -> View : Pilih filter pada RPT-10..RPT-12 & klik "Ekspor PDF" atau "Ekspor Excel (.xlsx)"
+View -> Ctrl : GET /admin/reports/{report_code}/export?format=pdf|xlsx&...
+Ctrl -> Ctrl : Verifikasi middleware role:admin & validasi parameter filter
+Ctrl -> Svc : Jalankan metode AdminReportService yang sama dengan dashboard agar angka konsisten
+Svc -> DB : Query data agregasi platform sesuai filter
+DB --> Svc : Dataset laporan platform
+
+alt Terdapat data pada periode terpilih
+    alt Format == pdf
+        Ctrl -> Exporter : Pdf::loadView('pdf.admin-reports.' . $code, compact('data', 'filters'))
+        Exporter --> Ctrl : File PDF berlogo resmi platform TokoKita
+        Ctrl --> View : Download / stream file .pdf
+    else Format == xlsx
+        Ctrl -> Exporter : Excel::download(new AdminReportExport($code, $data), $filename)
+        Exporter --> Ctrl : File .xlsx terformat
+        Ctrl --> View : Download file .xlsx
+    end
+    View --> Admin : Unduh & simpan dokumen laporan agregat platform
+else Data kosong
+    Ctrl --> View : Redirect back withWarning('Tidak ada data untuk diekspor pada filter yang dipilih')
+    View --> Admin : Tampilkan notifikasi data kosong
+end
+
+@enduml

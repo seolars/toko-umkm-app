@@ -1,0 +1,38 @@
+@startuml TokoKita_Sequence_UC15_Lakukan_Pembayaran_Pesanan
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-15: Lakukan Pembayaran Pesanan
+
+actor "Pembeli Umum\n(Buyer)" as Buyer
+boundary "PaymentView\n(Blade)" as View
+control "PaymentController" as Ctrl
+control "PaymentPolicy" as Policy
+entity "Payment &\nOrder" as PayModel
+database "MySQL" as DB
+
+Buyer -> View : Buka halaman Pembayaran (dari Checkout atau Daftar Pesanan)
+View -> Ctrl : GET /buyer/payments/{payment_code}
+Ctrl -> Policy : authorize('view', $payment)
+Ctrl -> PayModel : with('orders.store')->where('payment_code', $code)->firstOrFail()
+PayModel -> DB : SELECT payments & orders
+DB --> PayModel : Detail Parent Payment
+
+alt Status == unpaid & payment_deadline > now()
+    Ctrl --> View : Render payment.blade.php (total tagihan, daftar invoice, countdown timer)
+    View --> Buyer : Tampilkan ringkasan tagihan & metode pembayaran terpilih
+
+    alt Metode == manual_transfer
+        View --> Buyer : Tampilkan rekening bank platform & nominal tepat -> lanjut Upload Bukti (UC-16)
+    else Metode == midtrans_snap
+        Buyer -> View : Klik "Bayar Sekarang (Midtrans)" -> lanjut Midtrans Snap & Webhook (UC-17)
+    end
+else Status bukan unpaid atau sudah kadaluarsa
+    Ctrl --> View : Render status pembayaran (Lunas / Menunggu Verifikasi / Kadaluarsa / Batal)
+    View --> Buyer : Tampilkan status pembayaran terkini tanpa tombol bayar
+end
+
+@enduml

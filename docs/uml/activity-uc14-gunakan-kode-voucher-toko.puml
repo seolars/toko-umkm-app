@@ -1,0 +1,47 @@
+@startuml TokoKita_Activity_UC14_Gunakan_Kode_Voucher_Toko
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-14: Gunakan Kode Voucher Toko
+
+|Pembeli Umum (Buyer)|
+start
+:Memasukkan kode voucher pada bagian toko tertentu di halaman Checkout;
+:Klik tombol "Terapkan Voucher";
+
+|Sistem (Laravel & MySQL)|
+:Mencari kode voucher pada tabel vouchers milik store_id terkait;
+
+if (Voucher ditemukan & status Aktif?) then (Ya)
+  :Cek periode berlaku (start_at <= now() <= end_at);
+  :Cek sisa kuota penggunaan (used_count < quota);
+  :Cek apakah user belum melebihi batas pemakaian per user;
+  :Cek apakah subtotal belanja toko >= min_purchase;
+
+  if (Semua syarat voucher terpenuhi?) then (Ya)
+    if (Tipe diskon == Persentase?) then (Persentase)
+      :Hitung diskon = subtotal * (value / 100);
+      :Batasi diskon agar tidak melebihi max_discount (jika diatur);
+    else (Nominal Tetap)
+      :Hitung diskon = min(value, subtotal);
+    endif
+    :Terapkan potongan diskon pada ringkasan checkout toko terkait;
+    |Pembeli Umum (Buyer)|
+    :Melihat nominal potongan voucher & total tagihan terbaru;
+    stop
+  else (Tidak)
+    |Sistem (Laravel & MySQL)|
+    :Mengembalikan alasan spesifik (kadaluarsa / kuota habis / min. belanja kurang);
+    |Pembeli Umum (Buyer)|
+    :Melihat pesan error validasi voucher;
+    stop
+  endif
+else (Tidak)
+  |Pembeli Umum (Buyer)|
+  :Melihat pesan "Kode voucher tidak ditemukan untuk toko ini";
+  stop
+endif
+
+@enduml

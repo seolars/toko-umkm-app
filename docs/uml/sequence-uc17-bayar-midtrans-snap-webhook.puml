@@ -1,0 +1,57 @@
+@startuml TokoKita_Sequence_UC17_Bayar_Midtrans_Snap_Webhook
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-17: Bayar Otomatis via Midtrans Snap & Webhook
+
+actor "Pembeli Umum\n(Buyer)" as Buyer
+boundary "PaymentView\n(Snap JS)" as View
+control "MidtransController" as Ctrl
+control "MidtransService &\nStockService" as Svc
+actor "Midtrans Sandbox\n(Payment Gateway)" as Midtrans
+entity "Payment &\nOrder" as PayModel
+database "MySQL" as DB
+
+Buyer -> View : Klik "Bayar Sekarang" pada metode Midtrans Snap
+View -> Ctrl : POST /buyer/payments/{payment_code}/snap-token
+Ctrl -> Svc : createSnapTransaction($payment)
+Svc -> Midtrans : HTTP POST /snap/v1/transactions (order_id, gross_amount, customer_details)
+Midtrans --> Svc : Return snap_token
+Svc -> PayModel : Simpan snap_token ke tabel payments
+PayModel -> DB : UPDATE payments SET snap_token = ?
+Svc --> Ctrl : Return snap_token
+Ctrl --> View : JSON { snap_token }
+View --> Buyer : Buka popup Midtrans Snap (VA / QRIS / E-Wallet)
+
+Buyer -> Midtrans : Pilih kanal & selesaikan pembayaran simulasi
+Midtrans -> Ctrl : HTTP POST /webhooks/midtrans (notifikasi status + signature_key)
+Ctrl -> Svc : verifySignature(order_id, status_code, gross_amount, server_key)
+
+alt Signature SHA-512 valid
+    alt transaction_status == settlement / capture
+        Ctrl -> DB : DB::beginTransaction()
+        Ctrl -> PayModel : Update payments (status='paid', paid_at=now)
+        PayModel -> DB : UPDATE payments
+        Ctrl -> PayModel : Update semua orders terkait -> status='paid' & catat order_status_histories
+        PayModel -> DB : UPDATE orders & INSERT order_status_histories
+        Ctrl -> DB : DB::commit()
+        Ctrl -> PayModel : Kirim DatabaseNotification ke Pembeli & masing-masing Pemilik Toko
+    else transaction_status == expire / cancel / deny
+        Ctrl -> DB : DB::beginTransaction()
+        Ctrl -> PayModel : Update payments (status='expired'/'failed') & orders -> status='cancelled'
+        Ctrl -> Svc : Jalankan auto-restock ke products/variants + stock_movements
+        Svc -> DB : UPDATE products/variants & INSERT stock_movements
+        Ctrl -> DB : DB::commit()
+    else transaction_status == pending
+        Ctrl -> Ctrl : Pertahankan status pending_payment
+    end
+    Ctrl --> Midtrans : HTTP 200 OK
+else Signature tidak valid
+    Ctrl -> Ctrl : Log warning keamanan invalid signature
+    Ctrl --> Midtrans : HTTP 403 Invalid Signature
+end
+
+@enduml

@@ -1,0 +1,35 @@
+@startuml TokoKita_Sequence_UC53_Lihat_Audit_Log_Aktivitas
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-53: Lihat Audit Log Aktivitas Krusial
+
+actor "Admin Platform\n(Super Admin)" as Admin
+boundary "AuditLogView\n(Blade)" as View
+control "AdminAuditLogController" as Ctrl
+entity "AuditLog\n(Eloquent Model)" as LogModel
+database "MySQL" as DB
+
+Admin -> View : Buka "Audit Log Sistem" & pilih filter (tanggal, aktor, jenis aksi)
+View -> Ctrl : GET /admin/audit-logs?start_date=...&user_id=...&action=...
+Ctrl -> Ctrl : Validasi parameter filter & middleware role:admin
+Ctrl -> LogModel : Query audit_logs with('user') sesuai filter, ORDER BY created_at DESC + paginate(20)
+LogModel -> DB : SELECT audit_logs JOIN users ... LIMIT/OFFSET
+DB --> LogModel : Daftar log kronologis
+Ctrl --> View : Render daftar audit log
+View --> Admin : Tampilkan tabel waktu, pelaku, role, aksi, target model, & IP Address
+
+opt Ingin melihat detail perubahan data
+    Admin -> View : Klik "Detail" pada salah satu baris log
+    View -> Ctrl : GET /admin/audit-logs/{auditLog}
+    Ctrl -> LogModel : findOrFail($id)
+    LogModel -> DB : SELECT * FROM audit_logs WHERE id = ?
+    DB --> LogModel : Snapshot old_values & new_values
+    Ctrl --> View : Render modal/halaman detail perbandingan old_values vs new_values
+    View --> Admin : Tampilkan jejak audit perubahan data secara terstruktur
+end
+
+@enduml

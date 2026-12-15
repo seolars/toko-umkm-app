@@ -1,0 +1,33 @@
+@startuml TokoKita_Sequence_UC54_Lihat_RPT10_Laporan_Pertumbuhan_GMV
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-54: Lihat RPT-10 Laporan Pertumbuhan Platform & GMV
+
+actor "Admin Platform\n(Super Admin)" as Admin
+boundary "AdminGrowthReportView\n(Blade & Chart.js)" as View
+control "AdminReportController" as Ctrl
+control "AdminReportService" as Svc
+entity "User, Store &\nOrder" as Model
+database "MySQL" as DB
+
+Admin -> View : Buka RPT-10 & pilih filter rentang bulan dan tahun
+View -> Ctrl : GET /admin/reports/growth?start_month=...&end_month=...
+Ctrl -> Ctrl : Validasi parameter periode & middleware role:admin
+Ctrl -> Svc : getPlatformGrowthReport($period)
+Svc -> Model : Agregasi bulanan users (pembeli baru), stores (toko baru & aktif), & orders (completed)
+Model -> DB : SELECT DATE_FORMAT(created_at, '%Y-%m'), COUNT(*), SUM(total), SUM(platform_fee) ...
+DB --> Model : Data agregat bulanan
+Svc -> Svc : Hitung Total GMV, Total Komisi Platform, Total Pesanan Sukses, & seri Multi-Line Chart
+Svc --> Ctrl : $kpi, $multiLineChart, $monthlyRows
+Ctrl --> View : Render rpt10-platform-growth.blade.php
+View --> Admin : Tampilkan KPI Cards, Multi-Line Chart tren GMV & pertumbuhan UMKM/pembeli, & tabel bulanan
+
+opt Ingin mengunduh laporan
+    Admin -> View : Klik "Ekspor PDF" atau "Ekspor Excel (.xlsx)" (UC-57)
+end
+
+@enduml

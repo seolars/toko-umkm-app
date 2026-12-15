@@ -1,0 +1,32 @@
+@startuml TokoKita_Activity_UC18_Lacak_Status_Pesanan
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-18: Lacak Status Pesanan
+
+|Pembeli Umum (Buyer)|
+start
+:Membuka menu "Pesanan Saya";
+
+|Sistem (Laravel & MySQL)|
+:Mengambil daftar orders milik user_id dengan filter tab status\n(Semua, Belum Bayar, Diproses, Dikirim, Selesai, Dibatalkan, Komplain);
+
+|Pembeli Umum (Buyer)|
+:Memilih salah satu pesanan (Invoice Toko) untuk melihat detail;
+
+|Sistem (Laravel & MySQL)|
+:Verifikasi kepemilikan pesanan (OrderPolicy);
+:Memuat detail item produk, alamat pengiriman, kurir & nomor resi;
+:Memuat kronologi perubahan status dari tabel order_status_histories;
+
+|Pembeli Umum (Buyer)|
+:Melihat timeline status pesanan secara kronologis beserta nomor resi pengiriman;
+if (Status pesanan == Dikirim?) then (Ya)
+  :Menampilkan tombol "Konfirmasi Pesanan Diterima" & "Ajukan Komplain";
+else (Tidak)
+endif
+stop
+
+@enduml

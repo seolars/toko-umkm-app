@@ -1,0 +1,41 @@
+@startuml TokoKita_Activity_UC52_Mediasi_Sengketa_Komplain_Refund
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-52: Mediasi Sengketa Komplain / Refund
+
+|Admin Platform (Super Admin)|
+start
+:Membuka menu "Mediasi Komplain & Sengketa" pada Admin Panel;
+
+|Sistem (Laravel & MySQL)|
+:Menampilkan daftar complaints berstatus seller_agreed atau escalated_to_admin;
+
+|Admin Platform (Super Admin)|
+:Meninjau bukti foto pembeli, riwayat pesan komplain, serta bukti/tanggapan penjual;
+:Menentukan keputusan akhir mediasi;
+
+if (Keputusan Admin?) then (Menangkan Pembeli / Setujui Refund)
+  :Mengisi catatan keputusan mediasi & klik "Putuskan Refund ke Pembeli";
+  |Sistem (Laravel & MySQL)|
+  :DB::transaction;
+  :Update complaints (status = resolved_refund, resolved_by = admin_id, resolution_note, resolved_at = now);
+  :Update order status = refunded (dana escrow tidak masuk ke wallet toko, ditandai untuk pengembalian ke pembeli);
+  :Catat histori status, audit_logs, & kirim notifikasi hasil keputusan ke Pembeli dan Seller;
+  :Commit transaksi;
+  stop
+
+else (Menangkan Penjual / Lanjutkan Selesai)
+  :Mengisi catatan keputusan & klik "Tolak Komplain & Selesaikan Pesanan";
+  |Sistem (Laravel & MySQL)|
+  :DB::transaction;
+  :Update complaints (status = resolved_seller, resolved_by = admin_id, resolution_note, resolved_at = now);
+  :Update order status = completed (Selesai) & kreditkan pendapatan bersih ke stores.wallet_balance + wallet_transactions;
+  :Catat histori status, audit_logs, & kirim notifikasi keputusan ke Pembeli dan Seller;
+  :Commit transaksi;
+  stop
+endif
+
+@enduml

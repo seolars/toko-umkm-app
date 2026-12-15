@@ -1,0 +1,28 @@
+@startuml TokoKita_Activity_UC54_Lihat_RPT10_Laporan_Pertumbuhan_GMV
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-54: Lihat RPT-10 Laporan Pertumbuhan Platform & GMV
+
+|Admin Platform (Super Admin)|
+start
+:Membuka menu Laporan Admin -> "RPT-10 Pertumbuhan Platform & GMV";
+:Memilih filter rentang bulan dan tahun;
+
+|Sistem (Laravel & MySQL)|
+:Validasi filter periode & otorisasi Super Admin;
+:Agregasi bulanan dari tabel users (pembeli baru), stores (toko baru & aktif), dan orders (status == completed);
+:Hitung metrik agregat platform:\n- Total GMV (Gross Merchandise Value)\n- Total Pendapatan Komisi Platform\n- Total Pesanan Sukses\n- Pertumbuhan User & Toko UMKM per bulan;
+:Siapkan dataset Multi-Line Chart untuk Chart.js;
+
+|Admin Platform (Super Admin)|
+:Melihat KPI Cards platform, Multi-Line Chart tren GMV & pertumbuhan UMKM/pembeli, serta tabel ringkasan per bulan;
+if (Ingin mengunduh laporan?) then (Ya)
+  :Klik "Ekspor PDF" atau "Ekspor Excel (.xlsx)" (UC-57);
+else (Tidak)
+endif
+stop
+
+@enduml

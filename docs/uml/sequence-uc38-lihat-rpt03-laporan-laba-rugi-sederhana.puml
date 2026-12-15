@@ -1,0 +1,45 @@
+@startuml TokoKita_Sequence_UC38_Lihat_RPT03_Laporan_Laba_Rugi_Sederhana
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-38: Lihat RPT-03 Laporan Laba Rugi Sederhana
+
+actor "Pemilik Toko UMKM\n(Seller)" as Seller
+boundary "ProfitLossView\n(Blade & Chart.js)" as View
+control "SellerReportController" as Ctrl
+control "StorePolicy &\nReportService" as Svc
+entity "Order, OrderItem &\nStoreExpense" as FinModel
+database "MySQL" as DB
+
+Seller -> View : Buka RPT-03 & pilih periode bulan/tahun atau rentang tanggal kustom
+View -> Ctrl : GET /seller/reports/profit-loss?start_date=...&end_date=...
+Ctrl -> Svc : authorize('viewReports', $store) & validasi rentang periode
+Ctrl -> Svc : getProfitLossReport($store, $dateRange)
+
+Svc -> FinModel : Query total Pendapatan Terealisasi (completed) & Total HPP (sum(cost_price * qty))
+FinModel -> DB : SELECT SUM(subtotal - discount), SUM(cost_price * qty), SUM(platform_fee) FROM orders/order_items
+DB --> FinModel : Pendapatan, HPP, & Biaya Layanan Platform
+
+Svc -> FinModel : Query rincian Pengeluaran Operasional Toko dikelompokkan per kategori
+FinModel -> DB : SELECT category, SUM(amount) FROM store_expenses WHERE store_id = ? GROUP BY category
+DB --> FinModel : Rincian pengeluaran operasional
+
+Svc -> Svc : Hitung Laba Kotor = Pendapatan - HPP\nHitung Laba Bersih = Laba Kotor - Biaya Platform - Pengeluaran Operasional\nHitung Margin (%) & seri bulanan untuk Combo Chart
+Svc --> Ctrl : Struktur Laba Rugi & dataset Combo Chart
+Ctrl --> View : Render rpt03-profit-loss.blade.php
+View --> Seller : Tampilkan kartu ringkasan, grafik Pemasukan vs Pengeluaran vs Laba, & tabel Laba Rugi
+
+alt Status Laba Bersih < 0 (Rugi)
+    View --> Seller : Tampilkan indikator peringatan defisit (merah) untuk evaluasi biaya/HPP
+else Status Laba Bersih >= 0 (Untung)
+    View --> Seller : Tampilkan indikator surplus & persentase margin laba
+end
+
+opt Ingin ekspor laporan keuangan
+    Seller -> View : Klik "Ekspor PDF" atau "Ekspor Excel (.xlsx)" (UC-45)
+end
+
+@enduml

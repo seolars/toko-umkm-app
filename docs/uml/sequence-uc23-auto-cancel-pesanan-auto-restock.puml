@@ -1,0 +1,43 @@
+@startuml TokoKita_Sequence_UC23_Auto_Cancel_Auto_Restock
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-23: Auto-Cancel Pesanan Kadaluarsa & Auto-Restock
+
+actor "Laravel Scheduler\n(Cron 15 Menit)" as Scheduler
+control "ExpireUnpaidOrders\n(Artisan Command)" as Cmd
+control "StockService" as StockSvc
+entity "Payment, Order &\nVoucher" as OrderModel
+database "MySQL" as DB
+
+Scheduler -> Cmd : Jalankan `php artisan orders:expire-unpaid`
+Cmd -> OrderModel : Query payments WHERE status = 'pending_payment' AND payment_deadline < NOW()
+OrderModel -> DB : SELECT payments with('orders.items')
+DB --> OrderModel : Daftar payment kadaluarsa
+
+alt Ada pembayaran kadaluarsa ditemukan
+    loop Untuk setiap parent payment yang kadaluarsa
+        Cmd -> DB : DB::beginTransaction()
+        Cmd -> OrderModel : Update payment.status = 'expired'
+        Cmd -> OrderModel : Update orders terkait -> status = 'cancelled' (cancel_reason = 'Kadaluarsa')
+        OrderModel -> DB : UPDATE payments, orders & INSERT order_status_histories
+        Cmd -> StockSvc : restockOrderItems($order, type='expired_restock')
+        StockSvc -> DB : UPDATE products/variants stock += qty & INSERT stock_movements
+
+        opt Ada voucher terpakai pada order terkait
+            Cmd -> OrderModel : Decrement vouchers.used_count & batalkan voucher_usages
+            OrderModel -> DB : UPDATE vouchers & DELETE/UPDATE voucher_usages
+        end
+
+        Cmd -> OrderModel : Kirim DatabaseNotification ke Pembeli tentang pembatalan otomatis
+        Cmd -> DB : DB::commit()
+    end
+    Cmd -> Cmd : Catat ringkasan jumlah order kadaluarsa ke Laravel Log
+else Tidak ada pembayaran kadaluarsa
+    Cmd -> Cmd : Selesai tanpa perubahan data
+end
+
+@enduml

@@ -1,0 +1,33 @@
+@startuml TokoKita_Sequence_UC55_Lihat_RPT11_Laporan_Performa_Toko_UMKM
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-55: Lihat RPT-11 Laporan Performa & Peringkat Toko UMKM
+
+actor "Admin Platform\n(Super Admin)" as Admin
+boundary "AdminMerchantReportView\n(Blade & Chart.js)" as View
+control "AdminReportController" as Ctrl
+control "AdminReportService" as Svc
+entity "Store, Product &\nOrder" as StoreModel
+database "MySQL" as DB
+
+Admin -> View : Buka RPT-11 & pilih filter (Rentang Tanggal, Kategori Utama, Status Toko)
+View -> Ctrl : GET /admin/reports/merchants?start_date=...&end_date=...&category_id=...&status=...
+Ctrl -> Ctrl : Validasi filter & middleware role:admin
+Ctrl -> Svc : getMerchantPerformanceReport($filters)
+Svc -> StoreModel : Query stores dengan agregasi produk aktif, pesanan selesai, omzet, komisi platform, rating, & komplain/batal
+StoreModel -> DB : SELECT stores, COUNT(orders), SUM(total), SUM(platform_fee), AVG(rating_avg) ... ORDER BY omzet DESC
+DB --> StoreModel : Daftar peringkat toko UMKM
+Svc -> Svc : Ambil Top 10 Toko UMKM untuk Horizontal Bar Chart Chart.js
+Svc --> Ctrl : $top10Chart, $merchants
+Ctrl --> View : Render rpt11-merchant-performance.blade.php
+View --> Admin : Tampilkan Horizontal Bar Chart Top 10 Toko & tabel lengkap peringkat performa UMKM
+
+opt Ingin mengunduh laporan
+    Admin -> View : Klik "Ekspor PDF" atau "Ekspor Excel (.xlsx)" (UC-57)
+end
+
+@enduml

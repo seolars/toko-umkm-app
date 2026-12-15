@@ -1,0 +1,32 @@
+@startuml TokoKita_Sequence_UC43_Lihat_RPT08_Laporan_Pelanggan_Retensi
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-43: Lihat RPT-08 Laporan Pelanggan & Retensi Pembeli
+
+actor "Pemilik Toko UMKM\n(Seller)" as Seller
+boundary "CustomerReportView\n(Blade & Chart.js)" as View
+control "SellerReportController" as Ctrl
+control "ReportService" as Svc
+entity "Order & User\n(Eloquent)" as OrderModel
+database "MySQL" as DB
+
+Seller -> View : Buka RPT-08 & pilih filter (Rentang Tanggal, Tipe: Semua / Repeat Buyer)
+View -> Ctrl : GET /seller/reports/customers?start_date=...&end_date=...&type=...
+Ctrl -> Svc : getCustomerRetentionReport($store, $filters)
+Svc -> OrderModel : Agregasi orders (status == completed) GROUP BY user_id
+OrderModel -> DB : SELECT user_id, COUNT(*) as order_count, SUM(total) as total_spend, MAX(created_at) FROM orders
+DB --> OrderModel : Data agregasi pelanggan
+Svc -> Svc : Klasifikasikan "Pembeli Baru" (order_count == 1) vs "Repeat Buyer" (order_count > 1)\nHitung rasio untuk Doughnut Chart & urutkan Total Spend tertinggi
+Svc --> Ctrl : $doughnutChart, $customers
+Ctrl --> View : Render rpt08-customers.blade.php
+View --> Seller : Tampilkan Doughnut Chart New vs Repeat Buyer & tabel peringkat pelanggan loyal
+
+opt Ingin ekspor daftar pelanggan
+    Seller -> View : Klik "Ekspor PDF" atau "Ekspor Excel (.xlsx)" (UC-45)
+end
+
+@enduml

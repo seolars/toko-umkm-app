@@ -1,0 +1,50 @@
+@startuml TokoKita_Sequence_UC31_Tanggapi_Komplain_Retur_Pembeli
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-31: Tanggapi Komplain / Retur Pembeli
+
+actor "Pemilik Toko UMKM\n(Seller)" as Seller
+boundary "SellerComplaintView\n(Blade)" as View
+control "SellerComplaintController" as Ctrl
+control "ComplaintPolicy" as Policy
+entity "Complaint &\nComplaintMessage" as CompModel
+database "MySQL" as DB
+
+Seller -> View : Buka menu "Komplain Pesanan" & pilih komplain
+View -> Ctrl : GET /seller/complaints/{complaint}
+Ctrl -> Policy : authorize('respond', $complaint)
+Ctrl -> CompModel : load('order.items', 'messages', 'user')
+CompModel -> DB : SELECT complaints, complaint_messages
+DB --> CompModel : Detail komplain & riwayat pesan
+Ctrl --> View : Render detail komplain
+View --> Seller : Tampilkan bukti foto pembeli, keluhan, & form tanggapan
+
+Seller -> View : Tulis tanggapan & pilih aksi respon
+View -> Ctrl : POST /seller/complaints/{complaint}/respond (response_text, action)
+
+alt Respon == Setujui Refund / Solusi Pembeli
+    Ctrl -> DB : DB::beginTransaction()
+    Ctrl -> CompModel : Update complaints (status='seller_agreed', seller_response)
+    Ctrl -> CompModel : ComplaintMessage::create(complaint_id, sender_id, message)
+    CompModel -> DB : UPDATE complaints & INSERT complaint_messages
+    Ctrl -> CompModel : Kirim DatabaseNotification ke Pembeli & Admin (UC-52)
+    Ctrl -> DB : DB::commit()
+    Ctrl --> View : Redirect back dengan status "Menunggu Finalisasi Admin"
+    View --> Seller : Tampilkan status komplain diteruskan ke Admin
+
+else Respon == Tolak Klaim / Minta Mediasi Admin
+    Ctrl -> DB : DB::beginTransaction()
+    Ctrl -> CompModel : Update complaints (status='escalated_to_admin', seller_response)
+    Ctrl -> CompModel : ComplaintMessage::create(complaint_id, sender_id, message)
+    CompModel -> DB : UPDATE complaints & INSERT complaint_messages
+    Ctrl -> CompModel : Kirim DatabaseNotification ke Admin untuk mediasi sengketa (UC-52)
+    Ctrl -> DB : DB::commit()
+    Ctrl --> View : Redirect back dengan status "Dalam Mediasi Admin"
+    View --> Seller : Tampilkan pesan menunggu keputusan mediasi Admin
+end
+
+@enduml

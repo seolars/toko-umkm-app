@@ -1,0 +1,45 @@
+@startuml TokoKita_Activity_UC48_Kelola_Banner_Promosi_Pengguna
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-48: Kelola Banner Promosi & Pengguna
+
+|Admin Platform (Super Admin)|
+start
+if (Submenu yang dibuka?) then (Manajemen Banner Promosi)
+  :Membuka menu "Banner Beranda";
+  :Menambah/mengubah banner (Judul, Gambar, URL Target, Urutan Tampil, Status Aktif);
+  |Sistem (Laravel & MySQL)|
+  :Validasi rasio/ukuran gambar (maks. 2 MB) & input teks;
+  if (Validasi lolos?) then (Ya)
+    :Simpan gambar ke storage & update tabel banners;
+    |Admin Platform (Super Admin)|
+    :Banner tampil di slider Beranda TokoKita sesuai urutan;
+    stop
+  else (Tidak)
+    |Admin Platform (Super Admin)|
+    :Melihat pesan error validasi banner;
+    stop
+  endif
+
+else (Manajemen Pengguna)
+  :Membuka menu "Manajemen Pengguna" & mencari/memfilter user (Buyer/Seller);
+  |Sistem (Laravel & MySQL)|
+  :Menampilkan daftar user beserta jumlah transaksi & status akun;
+  |Admin Platform (Super Admin)|
+  :Memilih user untuk melihat detail atau mengubah status (Aktifkan / Nonaktifkan Akun);
+  |Sistem (Laravel & MySQL)|
+  if (Target user adalah Admin yang sedang login?) then (Ya)
+    :Tolak aksi menonaktifkan akun sendiri demi keamanan;
+    stop
+  else (Tidak)
+    :DB::transaction -> Update status aktif user & catat ke audit_logs;
+    |Admin Platform (Super Admin)|
+    :Status akun pengguna berhasil diperbarui;
+    stop
+  endif
+endif
+
+@enduml

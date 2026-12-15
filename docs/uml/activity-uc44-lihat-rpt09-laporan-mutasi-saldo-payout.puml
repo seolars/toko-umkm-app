@@ -1,0 +1,28 @@
+@startuml TokoKita_Activity_UC44_Lihat_RPT09_Laporan_Mutasi_Saldo_Payout
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-44: Lihat RPT-09 Laporan Mutasi Saldo & Pencairan Dana Toko
+
+|Pemilik Toko UMKM (Seller)|
+start
+:Membuka menu Laporan -> "RPT-09 Mutasi Saldo & Pencairan Dana";
+:Memilih filter (Rentang Tanggal, Jenis Transaksi: Semua / Kredit Penjualan / Pencairan, Status Payout);
+
+|Sistem (Laravel & MySQL)|
+:Verifikasi StorePolicy & validasi rentang tanggal;
+:Ambil Saldo Tertahan (Escrow), Saldo Tersedia (wallet_balance), & Total Dana Sudah Dicairkan;
+:Query tabel wallet_transactions & payout_requests sesuai filter periode;
+:Susun kronologi arus kas rekening koran toko (Saldo Awal Periode, Kredit/Debit, Saldo Akhir);
+
+|Pemilik Toko UMKM (Seller)|
+:Melihat ringkasan posisi saldo wallet, tabel mutasi dana masuk/keluar, & riwayat status pengajuan payout beserta bukti transfer admin;
+if (Ingin ekspor Rekening Koran Toko?) then (Ya)
+  :Klik "Ekspor PDF" atau "Ekspor Excel (.xlsx)" (UC-45);
+else (Tidak)
+endif
+stop
+
+@enduml

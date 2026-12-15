@@ -1,0 +1,33 @@
+@startuml TokoKita_Sequence_UC44_Lihat_RPT09_Laporan_Mutasi_Saldo_Payout
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-44: Lihat RPT-09 Laporan Mutasi Saldo & Pencairan Dana Toko
+
+actor "Pemilik Toko UMKM\n(Seller)" as Seller
+boundary "WalletReportView\n(Blade)" as View
+control "SellerReportController" as Ctrl
+control "ReportService" as Svc
+entity "WalletTransaction &\nPayoutRequest" as WalletModel
+database "MySQL" as DB
+
+Seller -> View : Buka RPT-09 & pilih filter (Rentang Tanggal, Jenis Transaksi, Status Payout)
+View -> Ctrl : GET /seller/reports/wallet?start_date=...&end_date=...&type=...&payout_status=...
+Ctrl -> Svc : getWalletReport($store, $filters)
+Svc -> WalletModel : Ambil Saldo Tertahan (Escrow), Saldo Tersedia, Total Dicairkan
+Svc -> WalletModel : Query wallet_transactions & payout_requests sesuai filter periode
+WalletModel -> DB : SELECT wallet_transactions, payout_requests WHERE store_id = ?
+DB --> WalletModel : Data mutasi saldo & riwayat payout
+Svc -> Svc : Susun kronologi arus kas rekening koran (Saldo Awal, Kredit/Debit, Saldo Akhir)
+Svc --> Ctrl : $summary, $mutations, $payouts
+Ctrl --> View : Render rpt09-wallet.blade.php
+View --> Seller : Tampilkan posisi saldo wallet, tabel mutasi dana, & riwayat payout + bukti transfer
+
+opt Ingin ekspor Rekening Koran Toko
+    Seller -> View : Klik "Ekspor PDF" atau "Ekspor Excel (.xlsx)" (UC-45)
+end
+
+@enduml

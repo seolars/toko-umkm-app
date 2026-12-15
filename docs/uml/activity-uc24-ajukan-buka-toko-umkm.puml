@@ -1,0 +1,45 @@
+@startuml TokoKita_Activity_UC24_Ajukan_Buka_Toko_UMKM
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-24: Ajukan Buka Toko UMKM
+
+|Pemilik Toko UMKM (Seller)|
+start
+:Membuka menu "Buka Toko UMKM" setelah login;
+
+|Sistem (Laravel & MySQL)|
+:Cek apakah user sudah memiliki toko aktif atau pengajuan berstatus Pending;
+
+if (Sudah memiliki toko Aktif / Pending?) then (Ya)
+  |Pemilik Toko UMKM (Seller)|
+  :Diarahkan ke status pengajuan toko atau Dashboard Toko yang ada;
+  stop
+else (Tidak)
+  |Pemilik Toko UMKM (Seller)|
+  :Mengisi formulir pendaftaran toko UMKM\n(Nama Toko, Deskripsi Usaha, Kategori Utama, Kota Asal Pengiriman, Alamat Lengkap);
+  :Mengisi data rekening bank pencairan (Nama Bank, No. Rekening, Nama Pemilik);
+  :Mengunggah Logo Toko, Banner, & dokumen identitas/NIB (opsional/KTP);
+  :Klik "Ajukan Pembukaan Toko";
+
+  |Sistem (Laravel & MySQL)|
+  :Validasi input form, keunikan slug nama toko, & tipe/ukuran berkas;
+  if (Validasi lolos?) then (Ya)
+    :DB::transaction;
+    :Simpan file logo/banner/identitas ke storage;
+    :Simpan data toko ke tabel stores dengan status = pending;
+    :Kirim notifikasi in-app ke Admin Platform untuk tinjauan verifikasi;
+    :Commit transaksi;
+    |Pemilik Toko UMKM (Seller)|
+    :Melihat halaman status "Menunggu Verifikasi Admin" (lanjut ke UC-46);
+    stop
+  else (Tidak)
+    |Pemilik Toko UMKM (Seller)|
+    :Melihat pesan error validasi (misal nama toko sudah dipakai);
+    stop
+  endif
+endif
+
+@enduml

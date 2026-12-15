@@ -1,0 +1,40 @@
+@startuml TokoKita_Activity_UC27_Catat_Mutasi_Stok
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-27: Catat Mutasi Stok (Restock & Stock Opname)
+
+|Pemilik Toko UMKM (Seller) / Sistem|
+start
+if (Sumber pemicu mutasi stok?) then (Manual oleh Seller: Restock / Opname)
+  :Seller membuka menu "Kelola Stok" & memilih produk/varian;
+  :Memilih jenis penyesuaian (Restock Masuk / Stock Opname Koreksi);
+  :Mengisi jumlah perubahan atau stok fisik baru & catatan alasan;
+  :Klik "Simpan Penyesuaian Stok";
+else (Otomatis oleh Sistem: Order / Batal / Auto-Restock)
+  :Sistem memicu mutasi dari proses Checkout (UC-13), Pembatalan (UC-20), atau Scheduler (UC-23);
+endif
+
+|Sistem (Laravel & MySQL)|
+:DB::transaction -> Kunci baris produk/varian dengan lockForUpdate();
+:Catat nilai stock_before;
+:Hitung nilai stock_after berdasarkan tipe mutasi & jumlah perubahan;
+
+if (stock_after >= 0?) then (Ya)
+  :Update kolom stock pada products / product_variants;
+  :Sinkronkan total stok produk induk jika berbasis varian;
+  :Simpan record kronologis ke tabel stock_movements\n(store_id, product_id, variant_id, type, qty_change, stock_before, stock_after, reference_type, reference_id, notes, created_by);
+  if (stock_after <= min_stock_threshold?) then (Ya)
+    :Memicu Low Stock Alert & kirim notifikasi in-app ke Seller (UC-28);
+  else (Tidak)
+  endif
+  :Commit transaksi;
+  stop
+else (Tidak - Stok akan menjadi negatif)
+  :Rollback transaksi & kembalikan pesan error "Stok tidak boleh bernilai negatif";
+  stop
+endif
+
+@enduml

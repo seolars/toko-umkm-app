@@ -1,0 +1,44 @@
+@startuml TokoKita_Activity_UC49_Moderasi_Produk_Ulasan_Bermasalah
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-49: Moderasi Produk & Ulasan Bermasalah
+
+|Admin Platform (Super Admin)|
+start
+:Membuka menu "Moderasi Konten" (Tab Produk atau Tab Ulasan);
+
+|Sistem (Laravel & MySQL)|
+:Menampilkan daftar produk aktif / ulasan yang dilaporkan atau difilter untuk peninjauan;
+
+|Admin Platform (Super Admin)|
+if (Objek moderasi?) then (Moderasi Produk)
+  :Meninjau detail produk, foto, & deskripsi dari toko UMKM;
+  if (Produk melanggar ketentuan platform?) then (Ya - Take Down)
+    :Klik "Take Down / Nonaktifkan Produk" & isi alasan pelanggaran;
+    |Sistem (Laravel & MySQL)|
+    :DB::transaction -> Update products (status = banned/taken_down, moderation_note);
+    :Catat ke audit_logs & kirim notifikasi peringatan ke Pemilik Toko;
+    stop
+  else (Tidak / Pulihkan)
+    :Biarkan aktif atau klik "Pulihkan Produk";
+    stop
+  endif
+
+else (Moderasi Ulasan)
+  :Meninjau komentar/foto ulasan yang dinilai mengandung spam atau kata kasar;
+  if (Ulasan melanggar ketentuan?) then (Ya - Sembunyikan)
+    :Klik "Sembunyikan Ulasan" & isi alasan;
+    |Sistem (Laravel & MySQL)|
+    :DB::transaction -> Update product_reviews (is_hidden = true);
+    :Hitung ulang rata-rata rating produk (products.rating_avg) & toko;
+    :Catat aktivitas ke audit_logs;
+    stop
+  else (Tidak)
+    stop
+  endif
+endif
+
+@enduml

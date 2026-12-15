@@ -1,0 +1,44 @@
+@startuml TokoKita_Activity_UC20_Batalkan_Pesanan
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-20: Batalkan Pesanan (Sebelum Dibayar / Dikirim)
+
+|Pembeli Umum (Buyer)|
+start
+:Membuka detail pesanan lalu klik "Batalkan Pesanan";
+:Memilih / mengisi alasan pembatalan & konfirmasi;
+
+|Sistem (Laravel & MySQL)|
+:Verifikasi Policy & cek status pesanan saat ini;
+
+if (Status == pending_payment?) then (Belum Dibayar)
+  :DB::transaction;
+  :Update status order (dan order lain dalam payment yang sama jika belum dibayar) -> cancelled;
+  :Catat alasan pembatalan & histori status;
+  :Kembalikan stok produk/varian (auto-restock) & catat stock_movements (type = cancel_restock);
+  :Commit transaksi;
+  |Pembeli Umum (Buyer)|
+  :Melihat status pesanan "Dibatalkan";
+  stop
+
+elseif (Status == paid atau processing?) then (Sudah Dibayar tapi Belum Dikirim)
+  :DB::transaction;
+  :Update status order -> cancelled, catat alasan pembatalan;
+  :Kembalikan stok produk/varian & catat stock_movements (type = cancel_restock);
+  :Buat catatan pengembalian dana (refund_status = pending_refund) untuk diproses Admin;
+  :Kirim notifikasi pembatalan ke Pemilik Toko & Admin Platform;
+  :Commit transaksi;
+  |Pembeli Umum (Buyer)|
+  :Melihat status "Dibatalkan" beserta informasi proses refund;
+  stop
+
+else (Sudah Dikirim / Selesai / Batal)
+  |Pembeli Umum (Buyer)|
+  :Melihat pesan pesanan tidak dapat dibatalkan langsung (gunakan fitur Komplain jika sudah dikirim);
+  stop
+endif
+
+@enduml

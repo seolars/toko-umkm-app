@@ -1,0 +1,38 @@
+@startuml TokoKita_Sequence_UC21_Ajukan_Komplain_Retur_Barang
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-21: Ajukan Komplain / Retur Barang
+
+actor "Pembeli Umum\n(Buyer)" as Buyer
+boundary "ComplaintView\n(Blade)" as View
+control "BuyerComplaintController" as Ctrl
+control "Storage\n(Filesystem)" as Storage
+entity "Complaint, Order &\nComplaintMessage" as CompModel
+database "MySQL" as DB
+
+Buyer -> View : Buka detail pesanan "Dikirim", klik "Ajukan Komplain/Retur", isi form & upload foto bukti
+View -> Ctrl : POST /buyer/orders/{order}/complaints (StoreComplaintRequest)
+Ctrl -> Ctrl : Validasi input form, foto bukti (MIME gambar, maks. 2 MB), & status order == shipped
+
+alt Status order == shipped & validasi lolos
+    Ctrl -> Storage : store('complaints', hashedName)
+    Storage --> Ctrl : $evidencePath
+    Ctrl -> DB : DB::beginTransaction()
+    Ctrl -> CompModel : Complaint::create(order_id, user_id, store_id, category, description, solution, evidence_path, status='open')
+    CompModel -> DB : INSERT INTO complaints (...)
+    Ctrl -> CompModel : Order->update(status='disputed') & INSERT order_status_histories
+    CompModel -> DB : UPDATE orders SET status = 'disputed'
+    Ctrl -> CompModel : Kirim DatabaseNotification ke Pemilik Toko & Admin Platform
+    Ctrl -> DB : DB::commit()
+    Ctrl --> View : Redirect ke ruang diskusi komplain
+    View --> Buyer : Tampilkan halaman komplain berstatus "Menunggu Tanggapan Toko"
+else Status order tidak memenuhi syarat atau validasi gagal
+    Ctrl --> View : Redirect back withErrors
+    View --> Buyer : Tampilkan pesan error validasi atau syarat komplain tidak terpenuhi
+end
+
+@enduml

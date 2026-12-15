@@ -1,0 +1,41 @@
+@startuml TokoKita_Sequence_UC19_Konfirmasi_Pesanan_Diterima
+autonumber
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Sequence Diagram UC-19: Konfirmasi Pesanan Diterima (Selesai)
+
+actor "Pembeli Umum\n(Buyer)" as Buyer
+boundary "BuyerOrderView\n(Blade)" as View
+control "BuyerOrderController" as Ctrl
+control "OrderPolicy &\nWalletService" as Svc
+entity "Order, Store &\nWalletTransaction" as OrderModel
+database "MySQL" as DB
+
+Buyer -> View : Klik tombol "Pesanan Diterima" & konfirmasi dialog
+View -> Ctrl : PATCH /buyer/orders/{order}/complete
+Ctrl -> Svc : authorize('complete', $order) & cek status == shipped & tidak ada komplain aktif
+Svc -> DB : SELECT complaints WHERE order_id = ? AND status IN ('open', 'escalated_to_admin')
+DB --> Svc : Status komplain
+
+alt Status == shipped & tidak ada komplain terbuka
+    Ctrl -> DB : DB::beginTransaction()
+    Ctrl -> OrderModel : Update orders (status='completed', completed_at=now) & INSERT order_status_histories
+    OrderModel -> DB : UPDATE orders & INSERT order_status_histories
+    Ctrl -> Svc : creditOrderEarning($order)
+    Svc -> Svc : Hitung pendapatan kotor, potongan komisi platform, & pendapatan bersih toko
+    Svc -> DB : lockForUpdate() stores -> wallet_balance += net_earning & INSERT wallet_transactions (order_earning)
+    Ctrl -> OrderModel : Update total_sold pada tabel products
+    OrderModel -> DB : UPDATE products SET total_sold = total_sold + qty
+    Ctrl -> DB : DB::commit()
+    Ctrl -> OrderModel : Kirim DatabaseNotification ke Pemilik Toko bahwa dana masuk wallet
+    Ctrl --> View : Redirect back dengan status Selesai
+    View --> Buyer : Tampilkan status "Selesai" & tombol "Beri Ulasan Produk" (UC-22)
+else Masih ada komplain terbuka atau status tidak valid
+    Ctrl --> View : Redirect back withError('Pesanan tidak dapat diselesaikan saat ini')
+    View --> Buyer : Tampilkan pesan error
+end
+
+@enduml

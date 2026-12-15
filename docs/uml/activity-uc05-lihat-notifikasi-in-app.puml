@@ -1,0 +1,37 @@
+@startuml TokoKita_Activity_UC05_Lihat_Notifikasi_In_App
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-05: Lihat Notifikasi In-App
+
+|Pengguna (Buyer / Seller / Admin)|
+start
+:Melihat badge jumlah notifikasi belum dibaca di Navbar;
+:Klik ikon Lonceng Notifikasi / halaman "Semua Notifikasi";
+
+|Sistem (Laravel & MySQL)|
+:Query tabel notifications berdasarkan notifiable_id & urutkan terbaru (paginated);
+
+|Pengguna (Buyer / Seller / Admin)|
+:Melihat daftar notifikasi\n(Pesanan baru, Konfirmasi bayar, Resi dikirim, Low stock alert, Status toko/payout);
+
+if (Aksi pengguna?) then (Klik Salah Satu Notifikasi)
+  |Sistem (Laravel & MySQL)|
+  :Update kolom read_at = now() untuk notifikasi tersebut;
+  :Mengurangi hitungan badge belum dibaca;
+  |Pengguna (Buyer / Seller / Admin)|
+  :Diarahkan ke halaman detail terkait\n(Detail Pesanan / Produk Stok Menipis / Halaman Payout);
+  stop
+elseif (Tandai Semua Sudah Dibaca) then (Tandai Semua)
+  |Sistem (Laravel & MySQL)|
+  :Update read_at = now() untuk semua notifikasi unread milik user;
+  |Pengguna (Buyer / Seller / Admin)|
+  :Badge notifikasi berubah menjadi 0;
+  stop
+else (Tutup Daftar)
+  stop
+endif
+
+@enduml

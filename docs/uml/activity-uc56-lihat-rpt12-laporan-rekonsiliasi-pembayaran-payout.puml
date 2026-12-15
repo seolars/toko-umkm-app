@@ -1,0 +1,29 @@
+@startuml TokoKita_Activity_UC56_Lihat_RPT12_Laporan_Rekonsiliasi_Pembayaran_Payout
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 11
+
+title Activity Diagram UC-56: Lihat RPT-12 Laporan Rekonsiliasi Pembayaran & Payout Platform
+
+|Admin Platform (Super Admin)|
+start
+:Membuka menu Laporan Admin -> "RPT-12 Rekonsiliasi Pembayaran & Payout";
+:Memilih filter (Rentang Tanggal, Metode Pembayaran: Semua/Manual/Midtrans, Status Verifikasi/Payout);
+
+|Sistem (Laravel & MySQL)|
+:Validasi filter & otorisasi Super Admin;
+:Hitung total Dana Masuk dari payments (dipisah Transfer Manual vs Midtrans Gateway);
+:Hitung total Dana Tertahan Escrow (orders Paid/Processing/Shipped/Disputed);
+:Hitung total Komisi Platform terkumpul & total Dana Dicairkan ke toko (payout_requests approved);
+:Query daftar transaksi bermasalah / refund serta rincian bulanan untuk Stacked Bar Chart;
+
+|Admin Platform (Super Admin)|
+:Melihat ringkasan saldo rekonsiliasi platform, Stacked Bar Chart (Dana Masuk vs Dicairkan vs Komisi), & tabel rincian transaksi/payout;
+if (Ingin mengunduh laporan?) then (Ya)
+  :Klik "Ekspor PDF" atau "Ekspor Excel (.xlsx)" (UC-57);
+else (Tidak)
+endif
+stop
+
+@enduml
