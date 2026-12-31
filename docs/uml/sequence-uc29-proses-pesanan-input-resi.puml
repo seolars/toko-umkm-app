@@ -10,7 +10,7 @@ title Sequence Diagram UC-29: Proses Pesanan Masuk & Input Kurir / No. Resi
 actor "Pemilik Toko UMKM\n(Seller)" as Seller
 boundary "SellerOrderView\n(Blade)" as View
 control "SellerOrderController" as Ctrl
-control "StorePolicy &\nStockService" as Svc
+control "OrderPolicy &\nStockService" as Svc
 entity "Order &\nOrderStatusHistory" as OrderModel
 database "MySQL" as DB
 

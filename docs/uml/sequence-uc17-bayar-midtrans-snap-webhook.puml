@@ -28,7 +28,7 @@ View --> Buyer : Buka popup Midtrans Snap (VA / QRIS / E-Wallet)
 
 Buyer -> Midtrans : Pilih kanal & selesaikan pembayaran simulasi
 Midtrans -> Ctrl : HTTP POST /webhooks/midtrans (notifikasi status + signature_key)
-Ctrl -> Svc : verifySignature(order_id, status_code, gross_amount, server_key)
+Ctrl -> Svc : verifySignature(payload)
 
 alt Signature SHA-512 valid
     alt transaction_status == settlement / capture

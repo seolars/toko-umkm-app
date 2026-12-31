@@ -10,7 +10,7 @@ title Sequence Diagram UC-51: Proses & Setujui Pencairan Dana (Payout)
 actor "Admin Platform\n(Super Admin)" as Admin
 boundary "AdminPayoutView\n(Blade)" as View
 control "AdminPayoutController" as Ctrl
-control "Storage &\nAuditLogService" as Svc
+control "WalletService, Storage\n& AuditLogService" as Svc
 entity "PayoutRequest, Store &\nWalletTransaction" as PayModel
 database "MySQL" as DB
 
@@ -27,31 +27,33 @@ alt Pengajuan valid (Setujui & Transfer)
     View -> Ctrl : PATCH /admin/payouts/{payout}/approve (transfer_proof, reference_note)
     Ctrl -> Ctrl : Validasi file bukti transfer (jpg/png/pdf, maks. 2 MB)
     Ctrl -> Svc : Storage::store('payout-proofs', hashedName)
-    Ctrl -> DB : DB::beginTransaction()
-    Ctrl -> PayModel : Update payout_requests (status='approved', transfer_proof_path, processed_by, processed_at=now)
-    Ctrl -> PayModel : WalletTransaction::create(type='payout_completed', ref=$payout)
+    Ctrl -> Svc : WalletService::approvePayout($payout, auth()->user(), $proofPath)
+    Svc -> DB : DB::beginTransaction()
+    Svc -> PayModel : Update payout_requests (status='approved', transfer_proof_path, processed_by, processed_at=now)
+    Svc -> PayModel : WalletTransaction::create(type='payout_completed', ref=$payout)
     PayModel -> DB : UPDATE payout_requests & INSERT wallet_transactions
     Ctrl -> Svc : AuditLogService::log('payout.approved', $payout)
     Svc -> DB : INSERT INTO audit_logs
-    Ctrl -> PayModel : Kirim DatabaseNotification + bukti transfer ke Pemilik Toko
-    Ctrl -> DB : DB::commit()
+    Svc -> PayModel : Kirim DatabaseNotification + bukti transfer ke Pemilik Toko
+    Svc -> DB : DB::commit()
     Ctrl --> View : Redirect back dengan status "Berhasil Ditransfer"
     View --> Admin : Status pengajuan payout berubah menjadi Berhasil Ditransfer
 
 else Pengajuan tidak valid (Tolak Payout)
     Admin -> View : Isi alasan penolakan & klik "Tolak Payout"
     View -> Ctrl : PATCH /admin/payouts/{payout}/reject (rejection_reason)
-    Ctrl -> DB : DB::beginTransaction()
-    Ctrl -> PayModel : lockForUpdate() pada stores terkait
+    Ctrl -> Svc : WalletService::rejectPayout($payout, auth()->user(), $reason)
+    Svc -> DB : DB::beginTransaction()
+    Svc -> PayModel : lockForUpdate() pada stores terkait
     PayModel -> DB : SELECT * FROM stores WHERE id = ? FOR UPDATE
-    Ctrl -> PayModel : Update payout_requests (status='rejected', rejection_reason, processed_by, processed_at=now)
-    Ctrl -> PayModel : Kembalikan nominal ke stores.wallet_balance += $payout->amount
-    Ctrl -> PayModel : WalletTransaction::create(type='payout_refund', amount=+$payout->amount)
+    Svc -> PayModel : Update payout_requests (status='rejected', rejection_reason, processed_by, processed_at=now)
+    Svc -> PayModel : Kembalikan nominal ke stores.wallet_balance += $payout->amount
+    Svc -> PayModel : WalletTransaction::create(type='payout_refund', amount=+$payout->amount)
     PayModel -> DB : UPDATE payout_requests, stores & INSERT wallet_transactions
     Ctrl -> Svc : AuditLogService::log('payout.rejected', $payout)
     Svc -> DB : INSERT INTO audit_logs
-    Ctrl -> PayModel : Kirim DatabaseNotification penolakan ke Pemilik Toko
-    Ctrl -> DB : DB::commit()
+    Svc -> PayModel : Kirim DatabaseNotification penolakan ke Pemilik Toko
+    Svc -> DB : DB::commit()
     Ctrl --> View : Redirect back dengan status Ditolak
     View --> Admin : Dana dikembalikan ke saldo tersedia toko
 end

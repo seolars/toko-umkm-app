@@ -55,7 +55,7 @@ package "App\\Models (Eloquent Domain Entities)" {
         +recipient_name : string
         +phone : string
         +province : string
-        +city_id : bigint
+        +city_id : bigint <<FK>>
         +city_name : string
         +district : string
         +address_line : text
@@ -63,6 +63,7 @@ package "App\\Models (Eloquent Domain Entities)" {
         +is_default : bool
         --
         +user() : BelongsTo
+        +city() : BelongsTo
         +toSnapshotArray() : array
     }
 
@@ -104,7 +105,7 @@ package "App\\Models (Eloquent Domain Entities)" {
         +logo_path : string?
         +banner_path : string?
         +identity_doc_path : string?
-        +city_id : bigint
+        +city_id : bigint <<FK>>
         +city_name : string
         +address : text
         +operating_hours : string?
@@ -129,6 +130,7 @@ package "App\\Models (Eloquent Domain Entities)" {
         +payoutRequests() : HasMany
         +stockMovements() : HasMany
         +complaints() : HasMany
+        +city() : BelongsTo
         +recalculateRating() : void
     }
 
@@ -167,6 +169,19 @@ package "App\\Models (Eloquent Domain Entities)" {
         {static} +setValue(key : string, value : mixed) : void
     }
 
+    class City {
+        +id : bigint <<PK>>
+        +province : string
+        +name : string
+        +zone_code : string
+        +is_active : bool
+        --
+        +addresses() : HasMany
+        +stores() : HasMany
+        +originShippingRates() : HasMany
+        +destinationShippingRates() : HasMany
+    }
+
     class Courier {
         +id : bigint <<PK>>
         +code : string <<unique>>
@@ -174,18 +189,21 @@ package "App\\Models (Eloquent Domain Entities)" {
         +is_active : bool
         --
         +shippingRates() : HasMany
+        +orders() : HasMany
     }
 
     class ShippingRate {
         +id : bigint <<PK>>
         +courier_id : bigint <<FK>>
-        +origin_zone : bigint
-        +destination_zone : bigint
+        +origin_zone : bigint <<FK>>
+        +destination_zone : bigint <<FK>>
         +rate_per_kg : decimal(12,2)
         +estimated_days : string
         +is_fallback : bool
         --
         +courier() : BelongsTo
+        +originCity() : BelongsTo
+        +destinationCity() : BelongsTo
     }
 
     class Product {
@@ -358,6 +376,7 @@ package "App\\Models (Eloquent Domain Entities)" {
         +user_id : bigint <<FK>>
         +store_id : bigint <<FK>>
         +voucher_id : bigint? <<FK>>
+        +courier_id : bigint? <<FK>>
         +invoice_number : string <<unique>>
         +shipping_address_snapshot : json
         +courier_name : string
@@ -368,7 +387,7 @@ package "App\\Models (Eloquent Domain Entities)" {
         +total_amount : decimal(15,2)
         +buyer_note : text?
         +status : enum('pending_payment','waiting_verification','paid','processing','shipped','completed','cancelled','disputed','refunded')
-        +refund_status : enum('none','pending_refund','approved')
+        +refund_status : enum('none','pending_refund','approved','refunded')
         +cancel_reason : text?
         +tracking_number : string?
         +paid_at : datetime?
@@ -379,6 +398,7 @@ package "App\\Models (Eloquent Domain Entities)" {
         +user() : BelongsTo
         +store() : BelongsTo
         +voucher() : BelongsTo
+        +courier() : BelongsTo
         +items() : HasMany
         +statusHistories() : HasMany
         +complaint() : HasOne
@@ -533,6 +553,7 @@ package "App\\Services (Business Logic Layer)" {
 
     class StockService {
         +adjustStock(store : Store, item : Model, type : string, qtyChange : int, notes : string?, actor : User?, ref : Model?) : StockMovement
+        +decrementStock(item : Model, qty : int, type : string, ref : Model?) : StockMovement
         +restockOrderItems(order : Order, type : string) : void
         +getLowStockItems(store : Store) : Collection
     }
@@ -592,6 +613,10 @@ package "App\\Policies (RBAC & Tenant Isolation)" {
         +update(user : User, address : UserAddress) : bool
         +delete(user : User, address : UserAddress) : bool
     }
+    class CartItemPolicy {
+        +update(user : User, cartItem : CartItem) : bool
+        +delete(user : User, cartItem : CartItem) : bool
+    }
     class StorePolicy {
         +manage(user : User, store : Store) : bool
         +viewReports(user : User, store : Store) : bool
@@ -610,6 +635,7 @@ package "App\\Policies (RBAC & Tenant Isolation)" {
         +manage(user : User, order : Order) : bool
     }
     class ComplaintPolicy {
+        +view(user : User, complaint : Complaint) : bool
         +respond(user : User, complaint : Complaint) : bool
     }
     class VoucherPolicy {
@@ -716,7 +742,9 @@ package "App\\Http\\Controllers" {
             +cancel(request : Request, order : Order) : RedirectResponse
         }
         class BuyerComplaintController {
+            +show(complaint : Complaint) : View
             +store(request : StoreComplaintRequest, order : Order) : RedirectResponse
+            +reply(request : Request, complaint : Complaint) : RedirectResponse
         }
         class ProductReviewController {
             +store(request : StoreReviewRequest, orderItem : OrderItem) : RedirectResponse
@@ -730,6 +758,8 @@ package "App\\Http\\Controllers" {
         class SellerStoreController {
             +create() : View
             +store(request : StoreRegisterRequest) : RedirectResponse
+            +edit() : View
+            +resubmit(request : StoreRegisterRequest) : RedirectResponse
         }
         class SellerSettingController {
             +edit() : View
@@ -739,7 +769,9 @@ package "App\\Http\\Controllers" {
         }
         class SellerProductController {
             +index() : View
+            +create() : View
             +store(request : Request) : RedirectResponse
+            +edit(product : Product) : View
             +update(request : Request, product : Product) : RedirectResponse
             +toggleStatus(product : Product) : RedirectResponse
             +destroy(product : Product) : RedirectResponse
@@ -818,8 +850,11 @@ package "App\\Http\\Controllers" {
         }
         class AdminCourierRateController {
             +index() : View
+            +storeCourier(request : Request) : RedirectResponse
+            +toggleCourier(courier : Courier) : RedirectResponse
             +storeRate(request : Request) : RedirectResponse
             +updateRate(request : Request, rate : ShippingRate) : RedirectResponse
+            +destroyRate(rate : ShippingRate) : RedirectResponse
         }
         class AdminSettingController {
             +edit() : View
@@ -829,6 +864,7 @@ package "App\\Http\\Controllers" {
             +index() : View
             +store(request : Request) : RedirectResponse
             +update(request : Request, banner : Banner) : RedirectResponse
+            +destroy(banner : Banner) : RedirectResponse
         }
         class AdminUserController {
             +index(request : Request) : View
@@ -844,6 +880,7 @@ package "App\\Http\\Controllers" {
             +index() : View
             +approve(payment : Payment) : RedirectResponse
             +reject(request : Request, payment : Payment) : RedirectResponse
+            +markRefunded(request : Request, order : Order) : RedirectResponse
         }
         class AdminPayoutController {
             +index(request : Request) : View
@@ -932,9 +969,13 @@ User "1" -- "0..*" AuditLog : pelaku >
 User "1" -- "0..*" DatabaseNotification : menerima >
 User "1" ..> "0..1" PasswordResetToken : reset via >
 
-' Category & Courier
+' Category, City & Courier
 Category "0..1" o-- "0..*" Category : parent-child >
+City "1" -- "0..*" UserAddress : tujuan >
+City "1" -- "0..*" Store : lokasi asal >
+City "1" -- "0..*" ShippingRate : zona asal/tujuan >
 Courier "1" *-- "0..*" ShippingRate : tarif rute >
+Courier "0..1" -- "0..*" Order : mengirim >
 
 ' Store & Katalog
 Store "1" o-- "0..*" Product : menjual >
@@ -1002,6 +1043,7 @@ AdminUserController ..> AuditLogService
 AdminModerationController ..> AuditLogService
 AdminPaymentVerificationController ..> AuditLogService
 AdminPayoutController ..> AuditLogService
+AdminPayoutController ..> WalletService
 AdminComplaintController ..> AuditLogService
 AdminComplaintController ..> WalletService
 
@@ -1017,24 +1059,37 @@ StockService ..> ProductVariant
 WalletService ..> Store
 WalletService ..> WalletTransaction
 WalletService ..> PayoutRequest
+WalletService ..> PlatformSetting
 ReportService ..> Order
+ReportService ..> OrderItem
+ReportService ..> Product
+ReportService ..> ProductVariant
+ReportService ..> Category
 ReportService ..> StoreExpense
 ReportService ..> StockMovement
+ReportService ..> WalletTransaction
+ReportService ..> PayoutRequest
+ReportService ..> User
 AdminReportService ..> Store
+AdminReportService ..> User
+AdminReportService ..> Order
 AdminReportService ..> Payment
 AdminReportService ..> PayoutRequest
 AuditLogService ..> AuditLog
 
 ' Controller -> Policy
 UserAddressController ..> UserAddressPolicy
+CartController ..> CartItemPolicy
 SellerSettingController ..> StorePolicy
 SellerPrintController ..> StorePolicy
+SellerPrintController ..> Order
 SellerReportController ..> StorePolicy
 SellerReportExportController ..> StorePolicy
 SellerProductController ..> ProductPolicy
 PaymentController ..> PaymentPolicy
 BuyerOrderController ..> OrderPolicy
 SellerOrderController ..> OrderPolicy
+BuyerComplaintController ..> ComplaintPolicy
 SellerComplaintController ..> ComplaintPolicy
 SellerVoucherController ..> VoucherPolicy
 SellerReviewController ..> ProductReviewPolicy

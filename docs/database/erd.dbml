@@ -1,0 +1,1013 @@
+// =========================================================================
+// ERD Database Schema: TokoKita (Platform E-Commerce UMKM)
+// Target DBMS : MySQL 8.0 / MariaDB 10.4+ (Laravel 10)
+// Sumber      : docs/uml/class-diagram.puml
+// Format      : dbdiagram.io (DBML)
+// =========================================================================
+
+Project TokoKita {
+  database_type: 'MySQL'
+  Note: '''
+    Skema Basis Data Relasional Platform E-Commerce Multi-Toko UMKM "TokoKita".
+    Mencakup 34 tabel domain Laravel 10 (31 tabel operasional + 3 tabel summary pelaporan)
+    dengan konvensi snake_case, timestamps, soft deletes, transaksi atomik,
+    ledger stok & wallet, serta optimasi indeks untuk 12 laporan analitik.
+  '''
+}
+
+// =========================================================================
+// ENUMS
+// =========================================================================
+
+Enum user_role {
+  buyer
+  seller
+  admin
+}
+
+Enum store_status {
+  pending
+  active
+  rejected
+  suspended
+}
+
+Enum product_condition {
+  new
+  used
+}
+
+Enum product_status {
+  active
+  draft
+  taken_down
+}
+
+Enum stock_movement_type {
+  initial
+  restock
+  opname
+  sale_reserve
+  cancel_restock
+  expired_restock
+  seller_reject_restock
+}
+
+Enum voucher_discount_type {
+  percentage
+  fixed_amount
+}
+
+Enum payment_method {
+  manual_transfer
+  midtrans_snap
+}
+
+Enum payment_status {
+  unpaid
+  waiting_verification
+  paid
+  rejected
+  expired
+  failed
+}
+
+Enum order_status {
+  pending_payment
+  waiting_verification
+  paid
+  processing
+  shipped
+  completed
+  cancelled
+  disputed
+  refunded
+}
+
+Enum order_refund_status {
+  none
+  pending_refund
+  approved
+  refunded
+}
+
+Enum complaint_category {
+  damaged
+  mismatch
+  missing_item
+}
+
+Enum complaint_solution {
+  refund
+  resend
+}
+
+Enum complaint_status {
+  open
+  seller_agreed
+  escalated_to_admin
+  resolved_refund
+  resolved_seller
+}
+
+Enum store_expense_category {
+  packaging
+  raw_material
+  marketing
+  utility
+  other
+}
+
+Enum wallet_transaction_type {
+  order_earning
+  payout_hold
+  payout_completed
+  payout_refund
+}
+
+Enum payout_status {
+  pending
+  approved
+  rejected
+}
+
+// =========================================================================
+// 1. AUTENTIKASI, PENGGUNA, NOTIFIKASI & AUDIT
+// =========================================================================
+
+Table users {
+  id bigint [pk, increment, not null]
+  name varchar(255) [not null]
+  email varchar(255) [not null, unique]
+  phone varchar(30) [not null]
+  password varchar(255) [not null]
+  avatar_path varchar(255) [null]
+  role user_role [not null, default: 'buyer']
+  is_active boolean [not null, default: true]
+  email_verified_at timestamp [null]
+  remember_token varchar(100) [null]
+  created_at timestamp [null]
+  updated_at timestamp [null]
+  deleted_at timestamp [null, note: 'SoftDeletes untuk menjaga jejak transaksi & ulasan historis']
+
+  indexes {
+    (role, is_active) [name: 'idx_users_role_active']
+    (created_at) [name: 'idx_users_created_at']
+  }
+
+  Note: 'Akun pengguna platform (Pembeli Umum, Pemilik Toko UMKM, Admin Platform)'
+}
+
+Table password_reset_tokens {
+  email varchar(255) [pk, not null]
+  token varchar(255) [not null]
+  created_at timestamp [null]
+
+  Note: 'Tabel standar Laravel 10 untuk token pemulihan kata sandi'
+}
+
+Table user_addresses {
+  id bigint [pk, increment, not null]
+  user_id bigint [not null]
+  label varchar(100) [not null, note: 'Contoh: Rumah, Kantor, Gudang']
+  recipient_name varchar(255) [not null]
+  phone varchar(30) [not null]
+  province varchar(100) [not null]
+  city_id bigint [not null]
+  city_name varchar(150) [not null]
+  district varchar(150) [not null]
+  address_line text [not null]
+  postal_code varchar(15) [not null]
+  is_default boolean [not null, default: false]
+  created_at timestamp [null]
+  updated_at timestamp [null]
+
+  indexes {
+    (user_id, is_default) [name: 'idx_user_addresses_default']
+    (city_id) [name: 'idx_user_addresses_city']
+  }
+
+  Note: 'Multi-alamat pengiriman milik pembeli'
+}
+
+Table notifications {
+  id char(36) [pk, not null, note: 'UUID standar Laravel DatabaseNotification']
+  type varchar(255) [not null]
+  notifiable_type varchar(255) [not null]
+  notifiable_id bigint [not null]
+  data text [not null, note: 'JSON payload judul, pesan, dan URL target']
+  read_at timestamp [null]
+  created_at timestamp [null]
+  updated_at timestamp [null]
+
+  indexes {
+    (notifiable_type, notifiable_id) [name: 'idx_notifications_notifiable']
+    (read_at) [name: 'idx_notifications_read_at']
+  }
+
+  Note: 'Notifikasi in-app polimorfik standar Laravel'
+}
+
+Table audit_logs {
+  id bigint [pk, increment, not null]
+  user_id bigint [null, note: 'Aktor pelaku (Admin/Seller/System)']
+  action varchar(100) [not null, note: 'Contoh: store.approved, payment.rejected, payout.approved']
+  auditable_type varchar(255) [not null]
+  auditable_id bigint [not null]
+  old_values json [null]
+  new_values json [null]
+  ip_address varchar(45) [null]
+  created_at timestamp [null]
+
+  indexes {
+    (user_id, created_at) [name: 'idx_audit_logs_user_date']
+    (auditable_type, auditable_id) [name: 'idx_audit_logs_auditable']
+    (action) [name: 'idx_audit_logs_action']
+  }
+
+  Note: 'Jejak audit aktivitas krusial platform (append-only)'
+}
+
+// =========================================================================
+// 2. MASTER DATA WILAYAH, KATEGORI, KURIR & PENGATURAN PLATFORM
+// =========================================================================
+
+Table cities {
+  id bigint [pk, increment, not null]
+  province varchar(100) [not null]
+  name varchar(150) [not null]
+  zone_code varchar(50) [not null, note: 'Kode zona pengiriman internal (misal JABODETABEK, JAWA, SUMATERA)']
+  is_active boolean [not null, default: true]
+  created_at timestamp [null]
+  updated_at timestamp [null]
+
+  indexes {
+    (province, name) [name: 'idx_cities_province_name']
+    (zone_code) [name: 'idx_cities_zone_code']
+  }
+
+  Note: 'Master kota/kabupaten dan zona pengiriman internal TokoKita'
+}
+
+Table categories {
+  id bigint [pk, increment, not null]
+  parent_id bigint [null, note: 'Self-reference untuk hierarki 2 level (Induk & Subkategori)']
+  name varchar(150) [not null]
+  slug varchar(180) [not null, unique]
+  icon varchar(255) [null]
+  sort_order int [not null, default: 0]
+  is_active boolean [not null, default: true]
+  created_at timestamp [null]
+  updated_at timestamp [null]
+  deleted_at timestamp [null]
+
+  indexes {
+    (parent_id, is_active, sort_order) [name: 'idx_categories_parent_active']
+  }
+
+  Note: 'Kategori produk global 2 tingkat'
+}
+
+Table banners {
+  id bigint [pk, increment, not null]
+  title varchar(255) [not null]
+  image_path varchar(255) [not null]
+  target_url varchar(255) [null]
+  sort_order int [not null, default: 0]
+  is_active boolean [not null, default: true]
+  created_at timestamp [null]
+  updated_at timestamp [null]
+
+  indexes {
+    (is_active, sort_order) [name: 'idx_banners_active_sort']
+  }
+
+  Note: 'Banner promosi pada halaman beranda platform'
+}
+
+Table platform_settings {
+  id bigint [pk, increment, not null]
+  key varchar(100) [not null, unique]
+  value text [not null]
+  description varchar(255) [null]
+  created_at timestamp [null]
+  updated_at timestamp [null]
+
+  Note: 'Pengaturan global seperti platform_fee_percent, min_payout_amount, escrow_bank_info'
+}
+
+Table couriers {
+  id bigint [pk, increment, not null]
+  code varchar(50) [not null, unique]
+  name varchar(150) [not null]
+  is_active boolean [not null, default: true]
+  created_at timestamp [null]
+  updated_at timestamp [null]
+
+  Note: 'Master ekspedisi/kurir pengiriman'
+}
+
+Table shipping_rates {
+  id bigint [pk, increment, not null]
+  courier_id bigint [not null]
+  origin_zone bigint [not null, note: 'FK ke cities.id kota asal']
+  destination_zone bigint [not null, note: 'FK ke cities.id kota tujuan']
+  rate_per_kg decimal(12,2) [not null]
+  estimated_days varchar(50) [not null, note: 'Contoh: 2-3 Hari']
+  is_fallback boolean [not null, default: false]
+  created_at timestamp [null]
+  updated_at timestamp [null]
+
+  indexes {
+    (courier_id, origin_zone, destination_zone) [unique, name: 'uq_shipping_rate_route']
+    (courier_id, is_fallback) [name: 'idx_shipping_rate_fallback']
+  }
+
+  Note: 'Master tarif ongkos kirim per kg berdasarkan rute kota asal-tujuan'
+}
+
+// =========================================================================
+// 3. TOKO UMKM, KATALOG PRODUK, VARIAN & INVENTARIS STOK
+// =========================================================================
+
+Table stores {
+  id bigint [pk, increment, not null]
+  user_id bigint [not null, unique, note: 'Relasi 1-to-1 kepemilikan toko oleh user']
+  primary_category_id bigint [null]
+  name varchar(150) [not null]
+  slug varchar(180) [not null, unique]
+  description text [not null]
+  logo_path varchar(255) [null]
+  banner_path varchar(255) [null]
+  identity_doc_path varchar(255) [null]
+  city_id bigint [not null]
+  city_name varchar(150) [not null]
+  address text [not null]
+  operating_hours varchar(150) [null]
+  status store_status [not null, default: 'pending']
+  is_open boolean [not null, default: true]
+  rejection_reason text [null]
+  suspension_reason text [null]
+  bank_name varchar(100) [not null]
+  bank_account_number varchar(50) [not null]
+  bank_account_holder varchar(150) [not null]
+  wallet_balance decimal(15,2) [not null, default: 0.00]
+  rating_avg decimal(3,2) [not null, default: 0.00]
+  verified_at timestamp [null]
+  created_at timestamp [null]
+  updated_at timestamp [null]
+  deleted_at timestamp [null]
+
+  indexes {
+    (status, is_open) [name: 'idx_stores_status_open']
+    (status, verified_at) [name: 'idx_stores_status_verified']
+    (created_at) [name: 'idx_stores_created_at']
+    (city_id) [name: 'idx_stores_city']
+    (primary_category_id) [name: 'idx_stores_category']
+  }
+
+  Note: 'Profil toko UMKM, status verifikasi/operasional, rekening bank, dan saldo wallet'
+}
+
+Table products {
+  id bigint [pk, increment, not null]
+  store_id bigint [not null]
+  name varchar(255) [not null]
+  slug varchar(255) [not null, unique]
+  sku varchar(100) [not null]
+  description text [not null]
+  condition product_condition [not null, default: 'new']
+  weight_grams int [not null, default: 100]
+  sell_price decimal(15,2) [not null]
+  cost_price decimal(15,2) [not null, default: 0.00, note: 'HPP / Harga modal untuk laporan laba rugi RPT-03']
+  stock int [not null, default: 0]
+  min_stock_threshold int [not null, default: 5]
+  min_order int [not null, default: 1]
+  has_variants boolean [not null, default: false]
+  status product_status [not null, default: 'active']
+  moderation_note text [null]
+  rating_avg decimal(3,2) [not null, default: 0.00]
+  total_sold int [not null, default: 0]
+  created_at timestamp [null]
+  updated_at timestamp [null]
+  deleted_at timestamp [null, note: 'SoftDeletes agar referensi order_items historis tidak rusak']
+
+  indexes {
+    (store_id, sku) [unique, name: 'uq_products_store_sku']
+    (store_id, status) [name: 'idx_products_store_status']
+    (store_id, status, stock, min_stock_threshold) [name: 'idx_products_store_stock']
+    (store_id, status, rating_avg, total_sold) [name: 'idx_products_store_perf']
+    (status, total_sold) [name: 'idx_products_best_selling']
+    (status, sell_price) [name: 'idx_products_price']
+  }
+
+  Note: 'Katalog produk UMKM beserta HPP, stok, dan metrik performa (relasi kategori via pivot category_product)'
+}
+
+Table category_product {
+  id bigint [pk, increment, not null]
+  category_id bigint [not null]
+  product_id bigint [not null]
+  is_primary boolean [not null, default: false, note: 'Kategori utama produk untuk agregasi laporan per kategori (RPT-04)']
+  created_at timestamp [null]
+
+  indexes {
+    (category_id, product_id) [unique, name: 'uq_category_product']
+    (product_id, is_primary) [name: 'idx_category_product_primary']
+  }
+
+  Note: 'Tabel pivot Many-to-Many (1NF) antara categories dan products'
+}
+
+Table product_images {
+  id bigint [pk, increment, not null]
+  product_id bigint [not null]
+  image_path varchar(255) [not null]
+  is_primary boolean [not null, default: false]
+  sort_order int [not null, default: 0]
+  created_at timestamp [null]
+  updated_at timestamp [null]
+
+  indexes {
+    (product_id, is_primary, sort_order) [name: 'idx_product_images_primary']
+  }
+
+  Note: 'Galeri multi-foto produk (maksimal 5 foto per produk)'
+}
+
+Table product_variants {
+  id bigint [pk, increment, not null]
+  product_id bigint [not null]
+  name varchar(150) [not null, note: 'Varian 1 tingkat, misal: Ukuran L / Rasa Pedas']
+  sku varchar(100) [not null]
+  sell_price decimal(15,2) [not null]
+  cost_price decimal(15,2) [not null, default: 0.00]
+  stock int [not null, default: 0]
+  min_stock_threshold int [not null, default: 5]
+  created_at timestamp [null]
+  updated_at timestamp [null]
+
+  indexes {
+    (product_id, sku) [unique, name: 'uq_variant_product_sku']
+    (product_id, stock, min_stock_threshold) [name: 'idx_variants_product_stock']
+  }
+
+  Note: 'Varian produk 1 tingkat dengan harga jual, HPP, dan stok independen'
+}
+
+Table stock_movements {
+  id bigint [pk, increment, not null]
+  store_id bigint [not null]
+  product_id bigint [not null]
+  variant_id bigint [null]
+  type stock_movement_type [not null]
+  qty_change int [not null, note: 'Positif untuk masuk, negatif untuk keluar']
+  stock_before int [not null]
+  stock_after int [not null]
+  reference_type varchar(255) [null, note: 'Polimorfik: App\\Models\\Order atau null jika manual']
+  reference_id bigint [null]
+  notes text [null]
+  created_by bigint [null]
+  created_at timestamp [null]
+
+  indexes {
+    (store_id, created_at) [name: 'idx_stock_movements_store_date']
+    (store_id, type, created_at) [name: 'idx_stock_movements_store_type_date']
+    (product_id, variant_id, created_at) [name: 'idx_stock_movements_item_date']
+    (reference_type, reference_id) [name: 'idx_stock_movements_ref']
+  }
+
+  Note: 'Log audit kronologis setiap mutasi stok (RPT-06)'
+}
+
+// =========================================================================
+// 4. KERANJANG, WISHLIST & PROMOSI VOUCHER
+// =========================================================================
+
+Table cart_items {
+  id bigint [pk, increment, not null]
+  user_id bigint [not null]
+  store_id bigint [not null]
+  product_id bigint [not null]
+  variant_id bigint [null]
+  qty int [not null, default: 1]
+  created_at timestamp [null]
+  updated_at timestamp [null]
+
+  indexes {
+    (user_id, store_id) [name: 'idx_cart_items_user_store']
+    (user_id, product_id, variant_id) [name: 'idx_cart_items_unique_lookup']
+  }
+
+  Note: 'Keranjang belanja pembeli yang dikelompokkan per toko'
+}
+
+Table wishlists {
+  id bigint [pk, increment, not null]
+  user_id bigint [not null]
+  product_id bigint [not null]
+  created_at timestamp [null]
+
+  indexes {
+    (user_id, product_id) [unique, name: 'uq_wishlists_user_product']
+  }
+
+  Note: 'Daftar produk favorit pembeli'
+}
+
+Table vouchers {
+  id bigint [pk, increment, not null]
+  store_id bigint [not null]
+  code varchar(50) [not null]
+  discount_type voucher_discount_type [not null]
+  value decimal(15,2) [not null]
+  max_discount decimal(15,2) [null]
+  min_purchase decimal(15,2) [not null, default: 0.00]
+  quota int [not null]
+  used_count int [not null, default: 0]
+  start_at timestamp [not null]
+  end_at timestamp [not null]
+  is_active boolean [not null, default: true]
+  created_at timestamp [null]
+  updated_at timestamp [null]
+  deleted_at timestamp [null]
+
+  indexes {
+    (store_id, code) [unique, name: 'uq_vouchers_store_code']
+    (store_id, is_active, start_at, end_at) [name: 'idx_vouchers_active_period']
+  }
+
+  Note: 'Voucher diskon mandiri yang diterbitkan oleh masing-masing toko UMKM'
+}
+
+Table voucher_usages {
+  id bigint [pk, increment, not null]
+  voucher_id bigint [not null]
+  user_id bigint [not null]
+  order_id bigint [not null]
+  discount_amount decimal(15,2) [not null]
+  used_at timestamp [not null]
+
+  indexes {
+    (voucher_id, user_id) [name: 'idx_voucher_usages_user']
+    (order_id) [name: 'idx_voucher_usages_order']
+  }
+
+  Note: 'Riwayat pemakaian voucher pada pesanan untuk kontrol batas per pembeli'
+}
+
+// =========================================================================
+// 5. PEMBAYARAN, SPLIT-ORDER & SIKLUS PESANAN
+// =========================================================================
+
+Table payments {
+  id bigint [pk, increment, not null]
+  payment_code varchar(60) [not null, unique]
+  user_id bigint [not null]
+  method payment_method [not null]
+  grand_total decimal(15,2) [not null]
+  status payment_status [not null, default: 'unpaid']
+  snap_token varchar(255) [null]
+  proof_path varchar(255) [null]
+  sender_bank varchar(100) [null]
+  sender_name varchar(150) [null]
+  paid_amount decimal(15,2) [null]
+  rejection_reason text [null]
+  verified_by bigint [null]
+  payment_deadline timestamp [not null]
+  uploaded_at timestamp [null]
+  paid_at timestamp [null]
+  created_at timestamp [null]
+  updated_at timestamp [null]
+
+  indexes {
+    (status, payment_deadline) [name: 'idx_payments_status_deadline']
+    (method, status, paid_at) [name: 'idx_payments_method_status_paid']
+    (user_id, created_at) [name: 'idx_payments_user_date']
+  }
+
+  Note: 'Parent payment untuk satu transaksi checkout (dapat membawahi 1..N split orders)'
+}
+
+Table orders {
+  id bigint [pk, increment, not null]
+  payment_id bigint [not null]
+  user_id bigint [not null]
+  store_id bigint [not null]
+  voucher_id bigint [null]
+  courier_id bigint [null]
+  invoice_number varchar(60) [not null, unique]
+  shipping_address_snapshot json [not null]
+  courier_name varchar(150) [not null]
+  shipping_cost decimal(15,2) [not null, default: 0.00]
+  subtotal decimal(15,2) [not null]
+  discount_amount decimal(15,2) [not null, default: 0.00]
+  platform_fee decimal(15,2) [not null, default: 0.00]
+  total_amount decimal(15,2) [not null]
+  buyer_note text [null]
+  status order_status [not null, default: 'pending_payment']
+  refund_status order_refund_status [not null, default: 'none']
+  cancel_reason text [null]
+  tracking_number varchar(100) [null]
+  paid_at timestamp [null]
+  shipped_at timestamp [null]
+  completed_at timestamp [null]
+  created_at timestamp [null]
+  updated_at timestamp [null]
+
+  indexes {
+    (store_id, status, created_at) [name: 'idx_orders_store_status_date']
+    (store_id, status, completed_at) [name: 'idx_orders_store_status_completed']
+    (store_id, status, user_id, completed_at) [name: 'idx_orders_store_customer']
+    (store_id, paid_at, shipped_at) [name: 'idx_orders_store_paid_shipped']
+    (user_id, status, created_at) [name: 'idx_orders_user_status_date']
+    (status, completed_at) [name: 'idx_orders_completed_at']
+    (refund_status, status, updated_at) [name: 'idx_orders_refund_status']
+    (payment_id) [name: 'idx_orders_payment']
+  }
+
+  Note: 'Pesanan terpisah per toko (split-order) beserta snapshot alamat & biaya'
+}
+
+Table order_items {
+  id bigint [pk, increment, not null]
+  order_id bigint [not null]
+  product_id bigint [not null]
+  variant_id bigint [null]
+  product_name varchar(255) [not null]
+  variant_name varchar(150) [null]
+  sku varchar(100) [not null]
+  weight_grams int [not null]
+  sell_price decimal(15,2) [not null, note: 'Snapshot harga jual saat transaksi']
+  cost_price decimal(15,2) [not null, note: 'Snapshot HPP/modal saat transaksi untuk RPT-03']
+  qty int [not null]
+  line_total decimal(15,2) [not null]
+  created_at timestamp [null]
+  updated_at timestamp [null]
+
+  indexes {
+    (order_id) [name: 'idx_order_items_order']
+    (product_id) [name: 'idx_order_items_product']
+    (order_id, product_id, variant_id, qty, sell_price, cost_price, line_total) [name: 'idx_order_items_covering']
+  }
+
+  Note: 'Detail item pesanan dengan snapshot harga & HPP agar laporan historis akurat'
+}
+
+Table order_status_histories {
+  id bigint [pk, increment, not null]
+  order_id bigint [not null]
+  status order_status [not null]
+  note text [null]
+  changed_by bigint [null]
+  created_at timestamp [null]
+
+  indexes {
+    (order_id, created_at) [name: 'idx_order_histories_order_date']
+  }
+
+  Note: 'Timeline kronologis perubahan status pesanan (append-only)'
+}
+
+// =========================================================================
+// 6. KOMPLAIN/RETUR, ULASAN, PENGELUARAN & KEUANGAN TOKO
+// =========================================================================
+
+Table complaints {
+  id bigint [pk, increment, not null]
+  order_id bigint [not null, unique, note: 'Maksimal 1 sengketa komplain per order']
+  user_id bigint [not null]
+  store_id bigint [not null]
+  category complaint_category [not null]
+  description text [not null]
+  desired_solution complaint_solution [not null]
+  evidence_path varchar(255) [not null]
+  status complaint_status [not null, default: 'open']
+  seller_response text [null]
+  resolved_by bigint [null]
+  resolution_note text [null]
+  resolved_at timestamp [null]
+  created_at timestamp [null]
+  updated_at timestamp [null]
+
+  indexes {
+    (store_id, status) [name: 'idx_complaints_store_status']
+    (store_id, created_at, status) [name: 'idx_complaints_store_created']
+    (status, created_at) [name: 'idx_complaints_status_date']
+  }
+
+  Note: 'Pengajuan komplain/retur pembeli & hasil mediasi Admin'
+}
+
+Table complaint_messages {
+  id bigint [pk, increment, not null]
+  complaint_id bigint [not null]
+  sender_id bigint [not null]
+  message text [not null]
+  created_at timestamp [null]
+
+  indexes {
+    (complaint_id, created_at) [name: 'idx_complaint_messages_date']
+  }
+
+  Note: 'Riwayat pesan diskusi pada ruang komplain (append-only)'
+}
+
+Table product_reviews {
+  id bigint [pk, increment, not null]
+  product_id bigint [not null]
+  order_item_id bigint [not null, unique, note: '1 ulasan terverifikasi per order item']
+  user_id bigint [not null]
+  rating tinyint [not null, note: 'Skala 1 sampai 5 bintang']
+  comment text [not null]
+  photo_path varchar(255) [null]
+  seller_reply text [null]
+  replied_at timestamp [null]
+  is_hidden boolean [not null, default: false]
+  hidden_reason text [null]
+  created_at timestamp [null]
+  updated_at timestamp [null]
+
+  indexes {
+    (product_id, is_hidden, created_at) [name: 'idx_reviews_product_visible']
+  }
+
+  Note: 'Rating dan ulasan terverifikasi untuk item pesanan yang berstatus completed'
+}
+
+Table store_expenses {
+  id bigint [pk, increment, not null]
+  store_id bigint [not null]
+  expense_date date [not null]
+  category store_expense_category [not null]
+  amount decimal(15,2) [not null]
+  description text [not null]
+  receipt_path varchar(255) [null]
+  created_at timestamp [null]
+  updated_at timestamp [null]
+
+  indexes {
+    (store_id, expense_date, category) [name: 'idx_store_expenses_date_cat']
+  }
+
+  Note: 'Catatan biaya operasional toko untuk perhitungan laba bersih pada RPT-03'
+}
+
+Table wallet_transactions {
+  id bigint [pk, increment, not null]
+  store_id bigint [not null]
+  type wallet_transaction_type [not null]
+  amount decimal(15,2) [not null, note: 'Positif untuk kredit/refund, negatif untuk hold']
+  balance_after decimal(15,2) [not null]
+  reference_type varchar(255) [null, note: 'Polimorfik: App\\Models\\Order atau App\\Models\\PayoutRequest']
+  reference_id bigint [null]
+  description varchar(255) [not null]
+  created_at timestamp [null]
+
+  indexes {
+    (store_id, created_at) [name: 'idx_wallet_tx_store_date']
+    (store_id, type, created_at) [name: 'idx_wallet_tx_store_type_date']
+    (reference_type, reference_id) [name: 'idx_wallet_tx_ref']
+  }
+
+  Note: 'Buku besar (ledger) mutasi saldo wallet toko (RPT-09)'
+}
+
+Table payout_requests {
+  id bigint [pk, increment, not null]
+  store_id bigint [not null]
+  amount decimal(15,2) [not null]
+  bank_snapshot json [not null]
+  status payout_status [not null, default: 'pending']
+  notes text [null]
+  transfer_proof_path varchar(255) [null]
+  rejection_reason text [null]
+  processed_by bigint [null]
+  processed_at timestamp [null]
+  created_at timestamp [null]
+  updated_at timestamp [null]
+
+  indexes {
+    (store_id, status, created_at) [name: 'idx_payouts_store_status']
+    (status, created_at) [name: 'idx_payouts_status_date']
+    (status, processed_at) [name: 'idx_payouts_status_processed']
+  }
+
+  Note: 'Pengajuan dan riwayat pencairan dana (withdrawal) toko UMKM ke rekening bank'
+}
+
+// =========================================================================
+// 7. TABEL SUMMARY PELAPORAN & ANALITIK (MATERIALIZED DAILY SUMMARIES)
+// =========================================================================
+
+Table store_daily_summaries {
+  id bigint [pk, increment, not null]
+  store_id bigint [not null]
+  summary_date date [not null]
+  completed_orders_count int [not null, default: 0]
+  cancelled_orders_count int [not null, default: 0]
+  items_sold_count int [not null, default: 0]
+  gross_sales decimal(15,2) [not null, default: 0.00]
+  discount_total decimal(15,2) [not null, default: 0.00]
+  shipping_total decimal(15,2) [not null, default: 0.00]
+  net_sales decimal(15,2) [not null, default: 0.00]
+  cogs_total decimal(15,2) [not null, default: 0.00, note: 'Total HPP item terjual']
+  platform_fee_total decimal(15,2) [not null, default: 0.00]
+  operating_expenses_total decimal(15,2) [not null, default: 0.00]
+  gross_profit decimal(15,2) [not null, default: 0.00]
+  net_profit decimal(15,2) [not null, default: 0.00]
+  new_customers_count int [not null, default: 0]
+  repeat_customers_count int [not null, default: 0]
+  created_at timestamp [null]
+  updated_at timestamp [null]
+
+  indexes {
+    (store_id, summary_date) [unique, name: 'uq_store_daily_summary']
+    (summary_date, net_sales) [name: 'idx_store_daily_date_sales']
+  }
+
+  Note: 'Ringkasan harian KPI, omzet, laba rugi, dan status pesanan per toko (RPT-01, RPT-02, RPT-03, RPT-07, RPT-11)'
+}
+
+Table product_daily_summaries {
+  id bigint [pk, increment, not null]
+  store_id bigint [not null]
+  product_id bigint [not null]
+  variant_id bigint [null]
+  variant_key bigint [not null, default: 0, note: '0 jika tanpa varian, atau sama dengan variant_id agar unique index MySQL valid']
+  summary_date date [not null]
+  orders_count int [not null, default: 0]
+  units_sold int [not null, default: 0]
+  gross_revenue decimal(15,2) [not null, default: 0.00]
+  cogs_total decimal(15,2) [not null, default: 0.00]
+  estimated_profit decimal(15,2) [not null, default: 0.00]
+  created_at timestamp [null]
+  updated_at timestamp [null]
+
+  indexes {
+    (store_id, product_id, variant_key, summary_date) [unique, name: 'uq_product_daily_summary']
+    (store_id, summary_date, units_sold) [name: 'idx_prod_daily_store_units']
+    (store_id, summary_date, gross_revenue) [name: 'idx_prod_daily_store_rev']
+  }
+
+  Note: 'Ringkasan harian performa penjualan dan profit per produk/varian (RPT-04)'
+}
+
+Table platform_daily_summaries {
+  id bigint [pk, increment, not null]
+  summary_date date [not null, unique]
+  new_buyers_count int [not null, default: 0]
+  new_stores_count int [not null, default: 0]
+  active_stores_count int [not null, default: 0]
+  completed_orders_count int [not null, default: 0]
+  cancelled_orders_count int [not null, default: 0]
+  gmv_total decimal(15,2) [not null, default: 0.00]
+  platform_fee_total decimal(15,2) [not null, default: 0.00]
+  manual_payment_total decimal(15,2) [not null, default: 0.00]
+  midtrans_payment_total decimal(15,2) [not null, default: 0.00]
+  payout_approved_total decimal(15,2) [not null, default: 0.00]
+  refund_total decimal(15,2) [not null, default: 0.00]
+  created_at timestamp [null]
+  updated_at timestamp [null]
+
+  Note: 'Ringkasan harian pertumbuhan platform, GMV, komisi, dan rekonsiliasi pembayaran/payout (RPT-10, RPT-12)'
+}
+
+// =========================================================================
+// RELATIONSHIPS (FOREIGN KEYS)
+// =========================================================================
+
+// User & Addresses & Audit
+Ref: user_addresses.user_id > users.id [delete: cascade]
+Ref: user_addresses.city_id > cities.id [delete: restrict]
+Ref: audit_logs.user_id > users.id [delete: set null]
+
+// Categories (Self-Reference) & Shipping Rates
+Ref: categories.parent_id > categories.id [delete: restrict]
+Ref: shipping_rates.courier_id > couriers.id [delete: cascade]
+Ref: shipping_rates.origin_zone > cities.id [delete: restrict]
+Ref: shipping_rates.destination_zone > cities.id [delete: restrict]
+
+// Stores (1-to-1 with User)
+Ref: stores.user_id - users.id [delete: restrict]
+Ref: stores.primary_category_id > categories.id [delete: set null]
+Ref: stores.city_id > cities.id [delete: restrict]
+
+// Products, Category Pivot, Images, Variants & Stock Movements
+Ref: products.store_id > stores.id [delete: restrict]
+Ref: category_product.category_id > categories.id [delete: cascade]
+Ref: category_product.product_id > products.id [delete: cascade]
+Ref: product_images.product_id > products.id [delete: cascade]
+Ref: product_variants.product_id > products.id [delete: cascade]
+Ref: stock_movements.store_id > stores.id [delete: restrict]
+Ref: stock_movements.product_id > products.id [delete: restrict]
+Ref: stock_movements.variant_id > product_variants.id [delete: set null]
+Ref: stock_movements.created_by > users.id [delete: set null]
+
+// Cart & Wishlist
+Ref: cart_items.user_id > users.id [delete: cascade]
+Ref: cart_items.store_id > stores.id [delete: cascade]
+Ref: cart_items.product_id > products.id [delete: cascade]
+Ref: cart_items.variant_id > product_variants.id [delete: cascade]
+Ref: wishlists.user_id > users.id [delete: cascade]
+Ref: wishlists.product_id > products.id [delete: cascade]
+
+// Vouchers & Usages
+Ref: vouchers.store_id > stores.id [delete: restrict]
+Ref: voucher_usages.voucher_id > vouchers.id [delete: restrict]
+Ref: voucher_usages.user_id > users.id [delete: restrict]
+Ref: voucher_usages.order_id > orders.id [delete: cascade]
+
+// Payments, Orders, Items & Histories
+Ref: payments.user_id > users.id [delete: restrict]
+Ref: payments.verified_by > users.id [delete: set null]
+Ref: orders.payment_id > payments.id [delete: restrict]
+Ref: orders.user_id > users.id [delete: restrict]
+Ref: orders.store_id > stores.id [delete: restrict]
+Ref: orders.voucher_id > vouchers.id [delete: set null]
+Ref: orders.courier_id > couriers.id [delete: set null]
+Ref: order_items.order_id > orders.id [delete: cascade]
+Ref: order_items.product_id > products.id [delete: restrict]
+Ref: order_items.variant_id > product_variants.id [delete: set null]
+Ref: order_status_histories.order_id > orders.id [delete: cascade]
+Ref: order_status_histories.changed_by > users.id [delete: set null]
+
+// Complaints, Reviews, Expenses, Wallet & Payouts
+Ref: complaints.order_id - orders.id [delete: restrict]
+Ref: complaints.user_id > users.id [delete: restrict]
+Ref: complaints.store_id > stores.id [delete: restrict]
+Ref: complaints.resolved_by > users.id [delete: set null]
+Ref: complaint_messages.complaint_id > complaints.id [delete: cascade]
+Ref: complaint_messages.sender_id > users.id [delete: restrict]
+Ref: product_reviews.product_id > products.id [delete: restrict]
+Ref: product_reviews.order_item_id - order_items.id [delete: restrict]
+Ref: product_reviews.user_id > users.id [delete: restrict]
+Ref: store_expenses.store_id > stores.id [delete: restrict]
+Ref: wallet_transactions.store_id > stores.id [delete: restrict]
+Ref: payout_requests.store_id > stores.id [delete: restrict]
+Ref: payout_requests.processed_by > users.id [delete: set null]
+
+// Reporting Summary Tables
+Ref: store_daily_summaries.store_id > stores.id [delete: cascade]
+Ref: product_daily_summaries.store_id > stores.id [delete: cascade]
+Ref: product_daily_summaries.product_id > products.id [delete: cascade]
+Ref: product_daily_summaries.variant_id > product_variants.id [delete: set null]
+
+// =========================================================================
+// TABLE GROUPS (PENGELOMPOKAN VISUAL DBDIAGRAM.IO)
+// =========================================================================
+
+TableGroup auth_and_users {
+  users
+  password_reset_tokens
+  user_addresses
+  notifications
+  audit_logs
+}
+
+TableGroup master_and_platform {
+  cities
+  categories
+  banners
+  platform_settings
+  couriers
+  shipping_rates
+}
+
+TableGroup stores_and_catalog {
+  stores
+  products
+  category_product
+  product_images
+  product_variants
+  stock_movements
+}
+
+TableGroup shopping_and_promotions {
+  cart_items
+  wishlists
+  vouchers
+  voucher_usages
+}
+
+TableGroup orders_and_payments {
+  payments
+  orders
+  order_items
+  order_status_histories
+}
+
+TableGroup post_order_and_finance {
+  complaints
+  complaint_messages
+  product_reviews
+  store_expenses
+  wallet_transactions
+  payout_requests
+}
+
+TableGroup reporting_summaries {
+  store_daily_summaries
+  product_daily_summaries
+  platform_daily_summaries
+}
